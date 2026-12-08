@@ -26,7 +26,10 @@ import os
 log = logging.getLogger("content_safety")
 
 _URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-_MODEL = os.environ.get("NVIDIA_CONTENT_SAFETY_MODEL", "nvidia/nemotron-3.5-content-safety")
+# nemotron-3.5-content-safety is still listed in the catalog but returns 404
+# ("Function not found for account") since at least 2026-12-08. safety-guard-8b-v3
+# replies {"User Safety": "safe"|"unsafe", ...}, which the parser below reads as is.
+_MODEL = os.environ.get("NVIDIA_CONTENT_SAFETY_MODEL", "nvidia/llama-3.1-nemotron-safety-guard-8b-v3")
 # Article bodies run ~110-210 words per engine/skills/video-script/SKILL.md's
 # own target; this is a generous cap against a runaway draft, not a real limit.
 _MAX_CHARS = 6000
