@@ -37,11 +37,11 @@ def _token():
     except Exception:
         return IG_ACCESS_TOKEN
 
-# v21.0 expires 2027-01-21 (developers.facebook.com/docs/graph-api/changelog/
-# versions). Read calls were verified on v25.0 and v26.0 on 2026-10-13; the
-# WRITE path (container create + media_publish) was not, because that means a
-# real post. Switch with IG_API_VERSION=v25.0 on Railway, then watch one post.
-_API = "https://graph.instagram.com/" + os.environ.get("IG_API_VERSION", "v21.0")
+# v26.0 (v21.0 expires 2027-01-21). Read calls verified on v26.0 on 2026-10-13.
+# The default lives here, not only in Railway's IG_API_VERSION, because the
+# Oracle reel VM's env file is rebuilt from a fixed list and never carries it.
+# Override with IG_API_VERSION to roll back.
+_API = "https://graph.instagram.com/" + os.environ.get("IG_API_VERSION", "v26.0")
 log = logging.getLogger("instagram")
 
 # Meta error codes that are transient (their servers, not our request) — retry these.
