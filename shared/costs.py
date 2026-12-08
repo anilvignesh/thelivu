@@ -37,6 +37,10 @@ RATES = {
     # recomputed from tokens.
     "claude-haiku":  (0.10,  0.50),
     "gemini-pro":    (1.25, 10.00),
+    # Gemini 4 (2026-12-08): flat across context, standard tier, from aistudio.google.com/docs/pricing
+    # as reported 2026-12-08 (Neon $3/$15 since GA; Hydrogen $1.50/$7.50). Re-verify in January.
+    "gemini-neon":     (3.00, 15.00),
+    "gemini-hydrogen": (1.50,  7.50),
     # Gemini 3.8 Flash replaced 2.5 Flash (retiring 2026-10-16) as the default.
     # $0.75/$3.75 through 2026-12-31, then $1.50/$7.50 from 2027-01-01 — CHANGE
     # THE ROW BELOW THEN (done: it switches by date; re-verify the price page in January). Thinking tokens bill as output. Verified against
@@ -65,6 +69,10 @@ def tier_for(model):
     if any(f in m for f in _FREE_MARKERS):
         return "free"
     if "gemini" in m:
+        if "neon" in m:
+            return "gemini-neon"
+        if "hydrogen" in m:
+            return "gemini-hydrogen"
         if "pro" in m:
             return "gemini-pro"
         return "gemini-lite" if "lite" in m else "gemini"

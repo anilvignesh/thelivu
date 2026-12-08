@@ -110,13 +110,18 @@ CHECK_INTERVAL_HOURS = int(os.environ.get("CHECK_INTERVAL_HOURS", "6"))
 # 30-day spend — everything that does NOT read that Railway variable (the Oracle
 # reel VM, local command-center builds) was quietly running the pricier one. Moving
 # the default aligns them and saves ~$1.97/mo at current volume, no quality tradeoff.
-CLAUDE_MODEL    = os.environ.get("THELIVU_CLAUDE_MODEL", "claude-sonnet-5")
+# Sonnet 5.5 (2026-12-08): same $2/$10 as Sonnet 5, cache reads $0.10, current Sonnet.
+# It rejects thinking {"type": "disabled"} (use {"type": "between_tools"}) and forced tool_choice.
+CLAUDE_MODEL    = os.environ.get("THELIVU_CLAUDE_MODEL", "claude-sonnet-5-5")
 # Triage/selection/gating runs here — same Claude family, ~1/3 the price.
 # Journalism (writing, editorial, verification) never routes to it.
 HAIKU_MODEL     = os.environ.get("THELIVU_HAIKU_MODEL", "claude-haiku-5-5")
-GEMINI_MODEL    = os.environ.get("THELIVU_GEMINI_MODEL", "gemini-3.8-flash")
+# Gemini 4 Hydrogen (2026-12-08, GA 2026-11-12): $1.50/$7.50, the same rate 3.8 Flash moves to on
+# 2027-01-01 (December costs ~2x Flash's intro rate). Google Search grounding verified on v1 + v1beta.
+GEMINI_MODEL    = os.environ.get("THELIVU_GEMINI_MODEL", "gemini-4-hydrogen")
 # Stronger Gemini for the highest-stakes search-grounded stage (the trust gate).
-GEMINI_PRO_MODEL = os.environ.get("GEMINI_PRO_MODEL", "gemini-2.5-pro")
+# Gemini 4 Neon (2026-12-08, GA 2026-11-18): $3/$15 vs 2.5 Pro's $1.25/$10. Only the trust-gate skills use it.
+GEMINI_PRO_MODEL = os.environ.get("GEMINI_PRO_MODEL", "gemini-4-neon")
 
 # --- Paths ---
 REPO_ROOT = Path(__file__).parent.parent

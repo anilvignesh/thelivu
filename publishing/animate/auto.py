@@ -153,7 +153,7 @@ def _client():
 def _ask(system, user, max_tokens=4000):
     from shared.config import CLAUDE_MODEL as MODEL
     r = _client().messages.create(model=MODEL, max_tokens=max_tokens, system=system,
-                                  thinking={"type": "disabled"},
+                                  thinking={"type": "between_tools"},  # Sonnet 5.5 rejects "disabled"; this is its thinking-off mode
                                   messages=[{"role": "user", "content": user}])
     return "".join(b.text for b in r.content if b.type == "text")
 
