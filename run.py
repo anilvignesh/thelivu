@@ -1,4 +1,10 @@
 import os
+import logging
+
+# httpx logs every request URL at INFO, and Telegram bot URLs contain the bot
+# token (api.telegram.org/bot<TOKEN>/...), so INFO leaked it into Railway logs.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 service = os.environ.get("RAILWAY_SERVICE_NAME", "thelivu")
 
