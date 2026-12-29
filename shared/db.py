@@ -621,6 +621,25 @@ CREATE TABLE IF NOT EXISTS syntheses (
     created_at   TIMESTAMP DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_syntheses_triage ON syntheses (status, kind);
+
+-- The public corrections log (CHARTER.md §6). Append-only: there is no update or
+-- delete helper, because a log that can be quietly edited is not a log. A mistake
+-- in a correction is fixed by recording another one.
+--
+-- `headline` is a snapshot so an entry still reads if its story is later pulled.
+-- `draft_before`/`draft_after` hold the full text either side of the change (NULL
+-- when only a note was added). They are the internal audit trail and never leave
+-- through get_public_corrections.
+CREATE TABLE IF NOT EXISTS corrections (
+    id           SERIAL PRIMARY KEY,
+    run_id       INTEGER NOT NULL REFERENCES pipeline_runs(id),
+    headline     TEXT,
+    note         TEXT NOT NULL,
+    draft_before TEXT,
+    draft_after  TEXT,
+    corrected_at TIMESTAMP DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_corrections_run ON corrections (run_id);
 """
 
 # SQLite fallback schema (same structure, SQLite syntax)
@@ -1127,6 +1146,17 @@ CREATE TABLE IF NOT EXISTS syntheses (
     created_at   TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_syntheses_triage ON syntheses (status, kind);
+
+CREATE TABLE IF NOT EXISTS corrections (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id       INTEGER NOT NULL REFERENCES pipeline_runs(id),
+    headline     TEXT,
+    note         TEXT NOT NULL,
+    draft_before TEXT,
+    draft_after  TEXT,
+    corrected_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_corrections_run ON corrections (run_id);
 """
 
 
@@ -3577,6 +3607,76 @@ def get_feed_items(limit=30, offset=0):
             ORDER BY p.published_at DESC, r.id DESC
             LIMIT {ph} OFFSET {ph}
         """, (limit, offset))
+        return _fetchall(cur)
+    finally:
+        conn.close()
+
+
+# ── Corrections — the public log (CHARTER.md §6) ────────────────────────────────
+
+def save_correction(run_id, headline, note, draft_before, draft_after):
+    """Swap a published story's text and log the correction, both or neither.
+
+    Returns the new correction id, or None when nothing was written because the run
+    is no longer published or its text is not `draft_before` any more. Pass the same
+    text twice to log a note without changing the story.
+
+    `updated_at` is deliberately left alone: the article page prints it as the
+    "Published" date, so touching it would silently re-date the story.
+
+    On Postgres this is one statement, not two in a transaction: the command
+    center's pooled connections are autocommit, so two statements could leave a
+    silently edited story behind if the second one failed.
+    """
+    changed = draft_before != draft_after
+    logged = (headline, note, draft_before if changed else None, draft_after if changed else None)
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        if _is_postgres():
+            cur.execute("""
+                WITH fixed AS (
+                    UPDATE pipeline_runs SET draft_text = %s
+                    WHERE id = %s AND status = 'published' AND draft_text = %s
+                    RETURNING id)
+                INSERT INTO corrections (run_id, headline, note, draft_before, draft_after)
+                SELECT id, %s, %s, %s, %s FROM fixed
+                RETURNING id
+            """, (draft_after, run_id, draft_before, *logged))
+            row = cur.fetchone()
+            new_id = row[0] if row else None
+        else:
+            cur.execute("UPDATE pipeline_runs SET draft_text = ? "
+                        "WHERE id = ? AND status = 'published' AND draft_text = ?",
+                        (draft_after, run_id, draft_before))
+            new_id = None
+            if cur.rowcount == 1:
+                cur.execute("INSERT INTO corrections (run_id, headline, note, draft_before, draft_after) "
+                            "VALUES (?,?,?,?,?)", (run_id, *logged))
+                new_id = cur.lastrowid
+        conn.commit()
+        return new_id
+    finally:
+        conn.close()
+
+
+def get_public_corrections(run_id=None):
+    """Corrections for the public pages, newest first: one story's, or all of them.
+
+    `live` says whether the story is still published. An entry outlives its story:
+    a pulled story stays in the log, it just has no page to link to."""
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        ph = "%s" if _is_postgres() else "?"
+        where, params = (f"WHERE c.run_id = {ph}", (run_id,)) if run_id is not None else ("", ())
+        cur.execute(f"""
+            SELECT c.id, c.run_id, c.headline, c.note, c.corrected_at, r.slug,
+                   CASE WHEN r.status = 'published' THEN 1 ELSE 0 END AS live
+            FROM corrections c JOIN pipeline_runs r ON r.id = c.run_id
+            {where}
+            ORDER BY c.corrected_at DESC, c.id DESC
+        """, params)
         return _fetchall(cur)
     finally:
         conn.close()

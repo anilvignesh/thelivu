@@ -312,8 +312,8 @@ SCENE.signoff = (e) => {
   const lp = runS(e.t0 - 0.3, 0.4), size = 400 * (1 + 0.05 * u);
   ctx.save(); ctx.globalAlpha = lp; ctx.drawImage(ASSETS['logo.png'], CX - size / 2, 380 - size / 2, size, size); ctx.restore();
   line('Fact-checked stories.', CX, 700, 44, runS(e.t0 + 0.7, 0.8), CREAM);
-  line('Every claim verified, every piece', CX, 760, 44, runS(e.t0 + 0.9, 0.8), CREAM);
-  line('human-reviewed.', CX, 820, 44, runS(e.t0 + 1.1, 0.8), CREAM);
+  line('Every claim checked', CX, 760, 44, runS(e.t0 + 0.9, 0.8), CREAM);
+  line('against its sources.', CX, 820, 44, runS(e.t0 + 1.1, 0.8), CREAM);
   mono('thelivu.up.railway.app', CX, 910, 32, GOLD, 'center', runS(e.t0 + 1.5, 0.8), 2);
 };
 

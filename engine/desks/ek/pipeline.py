@@ -168,7 +168,7 @@ def run_belief(belief, *, note="", dry_run=False):
         video_id=None, source=f"{SERIES_NAME[desk]} (belief desk)",
         throughline=belief[:400], trust_gate=gate,
         verification_report=verification,
-        status="pending_human" if gate in ("READY-FOR-HUMAN", "FRAMING-FIX") else gate.lower(),
+        status="writing" if gate in ("READY-FOR-HUMAN", "FRAMING-FIX") else gate.lower(),
         desk=desk)
     out["run_id"] = run_id
     _save_belief(run_id, belief, shape, gate_out)
@@ -255,11 +255,13 @@ def run_belief(belief, *, note="", dry_run=False):
     out["spine"] = spine
     out["review"] = review
 
-    # BLOCK means the draft rests on something the record file does not contain —
-    # it must not reach the human as if it were ready. A dead citation is held for
+    # Only a clear APPROVE moves on. BLOCK means the draft rests on something the
+    # record file does not contain, and a REVISE still standing after the revision
+    # pass is an unresolved objection; the sweep publishes pending_human runs, so
+    # neither may be stored as one. A dead citation is held for
     # the same reason: the reader cannot check it, which is the one thing this
     # desk promises they can.
-    status = ("needs_attention" if (rverdict.startswith("BLOCK") or dead or unnamed)
+    status = ("needs_attention" if (not rverdict.startswith("APPROVE") or dead or unnamed)
               else "pending_human")
     save_belief_parts(run_id, spine=spine, label=draft_mod.view_label(
         dict(parts, shape=shape)))

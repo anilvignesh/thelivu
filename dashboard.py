@@ -346,7 +346,7 @@ def publish_and_report(run_id):
     """Publish via the ONE shared flow the bot uses (article page + slug + bio link
     + linked carousel), then surface the result. Never a second, simpler copy."""
     from publishing.publish import publish_run
-    res = publish_run(run_id)
+    res = publish_run(run_id, approved_by_human=True)
     if res.get("ok"):
         extra = f" · article page /a/{res['slug']}" if res.get("slug") else " · plain-text (no article page)"
         tg_notify(f"✅ Published run #{run_id} ({res['how']}).")

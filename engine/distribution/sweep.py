@@ -30,6 +30,13 @@ every run and still shows the ⚠️ LEGAL banner when `LEGAL-FLAG: YES` parses 
 that stays as a heads-up Anil reads after the fact, per his own framing. It is
 no longer a gate anything waits on.
 
+## The reviewer's verdict is a gate, 2026-12-29
+
+"Clears normal editorial review" above was the intent and not what the code did: nothing
+here read the verdict, so Hold and unresolved revisions published too. `gate.py` now
+decides, inside publish_run. A refused run moves to 'held' with one notification.
+The legal flag still gates nothing.
+
 ## History below, kept for context — do not use it to re-derive today's gate
 
 The subsections below (fail-closed rule, first incident) describe the
@@ -74,6 +81,7 @@ import logging
 import re
 from datetime import datetime, timezone
 
+from engine.distribution.gate import social_blocked
 from shared import content_safety
 
 log = logging.getLogger("autopublish")
@@ -144,6 +152,8 @@ def _autopublish_eligible(run):
         return True
     created = run.get("created_at")
     if created is not None:
+        if isinstance(created, str):            # SQLite hands dates back as text
+            created = datetime.fromisoformat(created)
         if created.tzinfo is None:
             created = created.replace(tzinfo=timezone.utc)
         if created < TRIAL_START:
@@ -219,7 +229,7 @@ def _eligible_ranked(items, get_run_fn):
     out = []
     for item in items:
         run = get_run_fn(item.get("run_id")) if item.get("run_id") else None
-        if not _autopublish_eligible(run):
+        if not _autopublish_eligible(run) or social_blocked(run):
             continue
         out.append((run, item))
     # animate reels (fact-checked, current) go ahead of the older reel backlog; the slots then space them one per window
@@ -321,9 +331,38 @@ def _autopublish_pending_runs():
                          run_id, desk, legal_flag, safety_verdict)
                 _notify_safe(f"🤖 Auto-published run #{run_id} ({desk}) — {flag_note}."
                              f"{safety_note} {result.get('article_url', '')}")
+            elif result.get("blocked"):
+                _hold_blocked(run_id, desk, result)
             else:
                 log.warning("Autopublish for run #%s (desk=%s) returned not-ok: %s",
                            run_id, desk, result)
+
+
+# A source host that is down gets this long to come back before the run is held.
+LINK_RETRY_HOURS = 6
+
+
+def _hold_blocked(run_id, desk, result):
+    """The gate refused this run: hold it and say why, once. When its links merely could
+    not be reached, leave it pending and try again until LINK_RETRY_HOURS is up."""
+    from shared.db import get_run, update_run, kv_get, kv_set
+    key = f"links_unreachable_since_{run_id}"
+    if result.get("retry"):
+        now = datetime.now(timezone.utc)
+        since = kv_get(key)
+        if not since:
+            kv_set(key, now.isoformat())
+            return
+        if (now - datetime.fromisoformat(since)).total_seconds() < LINK_RETRY_HOURS * 3600:
+            return
+    kv_set(key, "")
+    if (get_run(run_id) or {}).get("status") != "pending_human":
+        return  # a person acted on it meanwhile; their choice stands
+    update_run(run_id, status="held")
+    why = "; ".join(result["blocked"])
+    log.info("Held run #%s (desk=%s): %s", run_id, desk, why)
+    _notify_safe(f"⏸ Run #{run_id} ({desk}) was not published: {why}. It is on hold. "
+                 f"Recheck it, or approve it yourself.")
 
 
 AUTOPOST_PAUSE_KEY = "autopost_paused"

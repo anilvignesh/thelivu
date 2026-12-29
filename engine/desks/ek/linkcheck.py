@@ -28,20 +28,62 @@ import requests
 
 _UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
        "Chrome/124.0 Safari/537.36")
-_URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+_URL_RE = re.compile(r"https?://[^\s<>\"'\]|]+")
 
 LIVE, BLOCKED, DEAD, UNKNOWN = "live", "blocked", "dead", "unknown"
+
+
+def _trim(raw):
+    """Cut at the first ')' that closes nothing in the URL, then drop trailing punctuation.
+    Keeps the bracket in /wiki/Emergency_(India), which otherwise reads as a 404."""
+    depth = 0
+    for i, ch in enumerate(raw):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                raw = raw[:i]
+                break
+    return raw.rstrip(".,;:]}”\"'*`")
 
 
 def extract_urls(text):
     """Every distinct URL in the text, in order, with trailing punctuation trimmed."""
     seen, out = set(), []
     for raw in _URL_RE.findall(text or ""):
-        u = raw.rstrip(".,;:)]}”\"'")
+        u = _trim(raw)
         if u not in seen:
             seen.add(u)
             out.append(u)
     return out
+
+
+# Google's grounded search hands back these wrappers instead of the page's own address, and
+# they expire. Story 564 went out with six of them as its source links.
+SEARCH_REDIRECT = "vertexaisearch.cloud.google.com/grounding-api-redirect/"
+
+
+def _redirect_target(url):
+    try:
+        r = requests.get(url, timeout=20, allow_redirects=False,
+                         headers={"User-Agent": _UA}, stream=True)
+        target = r.headers.get("Location") or ""
+        r.close()
+    except requests.RequestException:
+        return ""
+    return target if target.startswith(("https://", "http://")) else ""
+
+
+def resolve_search_redirects(text):
+    """`text` with each search redirect replaced by the page it points to. One that no
+    longer resolves is left in place, for the publish gate to refuse."""
+    for url in extract_urls(text):
+        if SEARCH_REDIRECT in url:
+            target = _redirect_target(url)
+            if target:
+                text = text.replace(url, target)
+    return text
 
 
 def check_url(url, timeout=20):
