@@ -39,7 +39,7 @@ SOURCE_NAME = "FYI by Creator House"
 
 # Confirm current model ids before running — names change.
 GEMINI_MODEL = "gemini-4-hydrogen"       # video understanding (2026-12-08)
-CLAUDE_MODEL = "claude-sonnet-5-5"       # claim extraction from transcript
+CLAUDE_MODEL = "claude-sonnet-5-6"       # claim extraction from transcript
 
 # Replace with a real persisted store (DB table keyed by video_id).
 SEEN_VIDEO_IDS: set[str] = set()
@@ -89,10 +89,11 @@ def extract_claims_from_transcript(transcript: str) -> dict:
     client = Anthropic()
     resp = client.messages.create(
         model=CLAUDE_MODEL,
-        max_tokens=2000,
+        max_tokens=16000,   # includes thinking, which Sonnet 5.5 and 5.6 do by default
         messages=[{"role": "user", "content": CLAIM_EXTRACTION_PROMPT + transcript}],
     )
-    text = resp.content[0].text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    # A thinking block can come first, so pick the text blocks by type.
+    text = "".join(b.text for b in resp.content if b.type == "text").strip().removeprefix("```json").removeprefix("```").removesuffix("```")
     return json.loads(text)
 
 

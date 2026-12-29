@@ -110,9 +110,16 @@ CHECK_INTERVAL_HOURS = int(os.environ.get("CHECK_INTERVAL_HOURS", "6"))
 # 30-day spend — everything that does NOT read that Railway variable (the Oracle
 # reel VM, local command-center builds) was quietly running the pricier one. Moving
 # the default aligns them and saves ~$1.97/mo at current volume, no quality tradeoff.
-# Sonnet 5.5 (2026-12-08): same $2/$10 as Sonnet 5, cache reads $0.10, current Sonnet.
-# It rejects thinking {"type": "disabled"} (use {"type": "between_tools"}) and forced tool_choice.
-CLAUDE_MODEL    = os.environ.get("THELIVU_CLAUDE_MODEL", "claude-sonnet-5-5")
+# Sonnet 5.6 at medium effort (2026-12-30): same $2/$10 as 5.5, cache reads $0.10. On 4 past
+# stories (engine/model_compare.py) its drafts beat Sonnet 5.5 at high effort 4-0 with a blind
+# judge, at the same cost. Its thinking cannot be turned off, and it rejects forced tool_choice
+# and any change to `tools` or earlier turns once a conversation has thinking blocks.
+CLAUDE_MODEL    = os.environ.get("THELIVU_CLAUDE_MODEL", "claude-sonnet-5-6")
+# Always sent with CLAUDE_MODEL calls. Do not raise this to "high" without raising the
+# 12,000-token output limits too: at high, 4 of 12 calls in the comparison were cut off.
+# To go back to Sonnet 5.5 as it ran before, set THELIVU_CLAUDE_MODEL=claude-sonnet-5-5
+# and THELIVU_CLAUDE_EFFORT=high.
+CLAUDE_EFFORT   = os.environ.get("THELIVU_CLAUDE_EFFORT", "medium")
 # Triage/selection/gating runs here — same Claude family, ~1/3 the price.
 # Journalism (writing, editorial, verification) never routes to it.
 HAIKU_MODEL     = os.environ.get("THELIVU_HAIKU_MODEL", "claude-haiku-5-5")

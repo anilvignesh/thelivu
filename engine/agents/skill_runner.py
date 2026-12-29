@@ -16,7 +16,7 @@ from datetime import date
 
 import anthropic
 from shared.config import (
-    CLAUDE_MODEL, HAIKU_MODEL, GEMINI_MODEL, GEMINI_PRO_MODEL,
+    CLAUDE_MODEL, CLAUDE_EFFORT, HAIKU_MODEL, GEMINI_MODEL, GEMINI_PRO_MODEL,
     ANTHROPIC_API_KEY, GEMINI_API_KEY,
     NVIDIA_API_KEY, NVIDIA_MODEL, NVIDIA_BASE_URL,
     TELEGRAM_BOT_TOKEN, TELEGRAM_DRAFT_CHAT_ID,
@@ -516,7 +516,7 @@ def _run_nvidia(skill_name, input_text, system_prompt, max_tokens, run_id=None):
 # accumulated context as input tokens, so an uncapped search loop balloons to
 # ~400k input tokens in a single call (this was ~95% of the whole project's cost —
 # a handful of research fallbacks that ran away). After the cap we make one final
-# call with NO tools, forcing the model to answer from what it has already gathered.
+# call with tool use forbidden, forcing the model to answer from what it has already gathered.
 _MAX_TOOL_ROUNDS = 6
 
 # Skills whose system prompt is NOT worth caching — see _run_claude below for the
@@ -590,18 +590,26 @@ def _run_claude(skill_name, input_text, system_prompt, extra_tools, max_tokens,
     if skill_name not in NO_PROMPT_CACHE:
         system_blocks[0]["cache_control"] = {"type": "ephemeral"}
 
+    # Haiku keeps its own default effort; only the writing/judgment model is pinned.
+    options = {} if model == HAIKU_MODEL else {"output_config": {"effort": CLAUDE_EFFORT}}
+
     log.info("Running %s via Claude (%s)", skill_name, model)
 
     while True:
-        # Once the round cap is reached, drop the tools so the model must answer
-        # from what it has instead of searching forever (the cost runaway).
-        call_tools = tools if rounds < _MAX_TOOL_ROUNDS else []
+        # Once the round cap is reached, forbid tool calls so the model must answer
+        # from what it has instead of searching forever (the cost runaway). The tool
+        # LIST stays as it was: Sonnet 5.6 returns a 400 when thinking blocks are sent
+        # back after `tools` has changed, and changing it also throws away the cache.
+        capped = rounds >= _MAX_TOOL_ROUNDS
+        if capped and tools:
+            options["tool_choice"] = {"type": "none"}
         response = client.messages.create(
             model=model,
             system=system_blocks,
-            tools=call_tools,
+            tools=tools,
             messages=messages,
             max_tokens=max_tokens,
+            **options,
         )
         total_in  += response.usage.input_tokens
         total_out += response.usage.output_tokens
@@ -616,8 +624,8 @@ def _run_claude(skill_name, input_text, system_prompt, extra_tools, max_tokens,
             return _extract_claude_text(response)
 
         if response.stop_reason == "tool_use":
-            if not call_tools:
-                # Tools were already withdrawn but the model still tried — stop.
+            if capped or not tools:
+                # Tools were already forbidden but the model still tried — stop.
                 _record_claude(skill_name, total_in, total_out, run_id, model,
                                total_cache_write, total_cache_read)
                 return _extract_claude_text(response)

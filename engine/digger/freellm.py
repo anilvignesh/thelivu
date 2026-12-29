@@ -66,6 +66,8 @@ MODEL_B = os.environ.get("DIGGER_MODEL_B", "gemini-3.5-flash-lite")
 # unavailable right now falls back to freellmapi's own routing rather than
 # losing the cycle.
 FALLBACK_MODEL = os.environ.get("DIGGER_FALLBACK_MODEL", "auto")
+# A model on a laptop CPU needs far longer than a hosted one for the same document.
+TIMEOUT_SECONDS = int(os.environ.get("DIGGER_LLM_TIMEOUT", "90"))
 
 
 class FreeLLMError(RuntimeError):
@@ -87,7 +89,7 @@ def api_key():
     return key
 
 
-def complete(prompt, model=None, max_tokens=800, temperature=0.0, timeout=90):
+def complete(prompt, model=None, max_tokens=800, temperature=0.0, timeout=None):
     """One chat completion. Returns the assistant text.
 
     temperature defaults to 0: every use in this package is extraction from a
@@ -111,7 +113,7 @@ def complete(prompt, model=None, max_tokens=800, temperature=0.0, timeout=90):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout or TIMEOUT_SECONDS) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]

@@ -35,7 +35,7 @@ Carousels are off (`carousels_paused=1`); reels are the only format going forwar
 
 ## Costs
 
-Models: Claude Haiku 5.5 does most work, Sonnet 5 for judgment, Gemini for grounding and video, free NVIDIA/Cloudflare models for
+Models: Claude Haiku 5.5 does most work, Sonnet 5.6 (medium effort) for writing and judgment, Gemini for grounding and video, free NVIDIA/Cloudflare models for
 illustrations and health pings. Example day (21 Oct): about 1.3M Haiku, 0.4M Sonnet, 0.23M Gemini Flash tokens. The Claude billing cap was
 hit daily until 11 Oct (alerts in `kv_store`); none since. Check spend with `/cost`.
 

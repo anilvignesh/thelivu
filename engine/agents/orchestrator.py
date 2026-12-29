@@ -1213,13 +1213,18 @@ def _newsworthiness_verdict(selected):
     except Exception as e:
         log.warning("Learned priors unavailable for gate: %s", e)
     try:
-        out = run_skill("newsworthiness-gate", f"SELECTED LEAD:\n\n{lead}{priors_block}", max_tokens=200)
+        # The limit covers thinking as well as the two-line answer. At 200, all 277 calls
+        # in the 30 days to 2026-12-29 stopped at the limit.
+        out = run_skill("newsworthiness-gate", f"SELECTED LEAD:\n\n{lead}{priors_block}", max_tokens=2000)
     except Exception as e:
         log.warning("Newsworthiness gate failed (%s) — defaulting to PURSUE", e)
         return True, "gate error — defaulted to pursue"
     rm = re.search(r"REASON:\s*(.+)", out)
     reason = rm.group(1).strip()[:200] if rm else out.strip()[:160]
     drop = re.search(r"VERDICT:\s*DROP", out, re.IGNORECASE)
+    if not re.search(r"VERDICT:\s*(PURSUE|DROP)", out, re.IGNORECASE):
+        # Still fails open, but no longer silently.
+        log.warning("Newsworthiness gate gave no verdict — defaulting to PURSUE")
     return (not drop, reason)
 
 
