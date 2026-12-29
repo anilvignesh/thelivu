@@ -70,6 +70,23 @@ check("reads the answer past a thinking block", auto._ask("s", "u", 6000), '{"a"
 check("sends no thinking setting", "thinking" in fake.calls[0], False)
 check("stays under the SDK's non-streaming limit", fake.calls[0]["max_tokens"] <= 21_333)
 
+print("the newsworthiness gate:")
+from engine.agents import orchestrator as orch                  # noqa: E402
+seen = {}
+
+
+def gate_reply(reply):
+    def fake_skill(name, prompt, **kw):
+        seen.update(kw)
+        return reply
+    orch.run_skill = fake_skill
+    return orch._newsworthiness_verdict({"throughline": "t"})
+
+
+check("a DROP verdict drops", gate_reply("VERDICT: DROP\nREASON: thin"), (False, "thin"))
+check("no verdict still lets the story through", gate_reply("")[0])
+check("there is room to think before answering", seen["max_tokens"] >= 2000)
+
 print("story selection:")
 conn = _conn()
 long = "The audit found ₹25 crore unspent. " * 60
