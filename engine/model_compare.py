@@ -34,7 +34,7 @@ OUT = REPO_ROOT / "articles" / "drafts" / "model-compare"
 MAX_TOKENS = 12_000              # what the pipeline gives the writer and reviewer
 JUDGE = "claude-opus-5-6"
 JUDGE_TOKENS = 6_000
-ARMS = {                         # the first arm is what production runs today
+ARMS = {                         # the first arm is the baseline the others are judged against
     "5.5-high":   ("claude-sonnet-5-5", "high"),
     "5.6-medium": ("claude-sonnet-5-6", "medium"),
     "5.6-high":   ("claude-sonnet-5-6", "high"),

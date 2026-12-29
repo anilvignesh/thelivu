@@ -39,7 +39,7 @@ SOURCE_NAME = "FYI by Creator House"
 
 # Confirm current model ids before running — names change.
 GEMINI_MODEL = "gemini-4-hydrogen"       # video understanding (2026-12-08)
-CLAUDE_MODEL = "claude-sonnet-5-5"       # claim extraction from transcript
+CLAUDE_MODEL = "claude-sonnet-5-6"       # claim extraction from transcript
 
 # Replace with a real persisted store (DB table keyed by video_id).
 SEEN_VIDEO_IDS: set[str] = set()
