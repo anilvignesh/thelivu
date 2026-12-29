@@ -11,7 +11,7 @@ from starlette.routing import Route
 from command_center import db, jobs
 from command_center.api.util import (J, endpoint, err, breaker_state, list_query,
                                      SORTS_BASE)
-from shared.db import get_run, update_run, kv_get, kv_set
+from shared.db import get_public_corrections, get_run, update_run, kv_get, kv_set
 
 _TG_LIMIT = 4096
 
@@ -61,6 +61,7 @@ def run_detail(request, data):
         pub=lambda: db.q("SELECT id, published_at, confidence FROM publications "
                          "WHERE run_id = %s", (rid,)),
         suggestions=lambda: kv_get(f"cc_suggest_{rid}"),
+        corrections=lambda: get_public_corrections(rid),
     )
     run = r["run"]
     if not run:
@@ -70,7 +71,7 @@ def run_detail(request, data):
     return J({"run": run, "carousels": r["carousels"], "reels": r["reels"],
               "publication": r["pub"][0] if r["pub"] else None,
               "article_url": article_url,
-              "suggestions": r["suggestions"]})
+              "suggestions": r["suggestions"], "corrections": r["corrections"]})
 
 
 @endpoint
@@ -146,12 +147,25 @@ def edit_draft(request, data):
     if not run:
         return err("no such run", 404)
     if run["status"] == "published":
-        return err("run is already published — corrections go through a new run")
+        return err("run is already published — use Correct, which logs the change publicly")
     text = data.get("draft_text")
     if not isinstance(text, str) or not text.strip():
         return err("draft_text required")
     update_run(rid, draft_text=text)
     return J({"ok": True})
+
+
+@endpoint
+def correct(request, data):
+    """Correct a PUBLISHED story: fix the text and log a public, dated note.
+    The only way to change a published story from here, so no edit is silent."""
+    from publishing.corrections import CorrectionError, record
+    rid = int(request.path_params["rid"])
+    try:
+        cid = record(rid, data.get("note"), data.get("draft_text"), data.get("base_text"))
+    except CorrectionError as e:
+        return err(str(e))
+    return J({"ok": True, "id": cid})
 
 
 @endpoint
@@ -197,5 +211,6 @@ routes = [
     Route("/runs/{rid:int}/approve", approve, methods=["POST"]),
     Route("/runs/{rid:int}/action", run_action, methods=["POST"]),
     Route("/runs/{rid:int}/recheck", recheck, methods=["POST"]),
+    Route("/runs/{rid:int}/corrections", correct, methods=["POST"]),
     Route("/runs/{rid:int}/suggest", suggest, methods=["POST"]),
 ]

@@ -92,6 +92,26 @@ def _make_handler(slides_dir):
                 self.end_headers()
                 self.wfile.write(page)
                 return
+            # The public corrections log (CHARTER.md §6). no-cache for the same
+            # reason as the article pages: a correction must show immediately.
+            if name == "corrections":
+                try:
+                    from publishing.correctionspage import render as render_corrections
+                    from shared.config import CONTACT_HANDLE
+                    from shared.db import get_public_corrections
+                    page = render_corrections(get_public_corrections(), CONTACT_HANDLE).encode("utf-8")
+                except Exception as e:
+                    log.error("Corrections page render failed: %s", e)
+                    self.send_response(500)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(page)
+                return
             # Static Terms of Service page — same pattern as /privacy above.
             if name == "terms":
                 try:
@@ -166,7 +186,7 @@ def _make_handler(slides_dir):
                     from publishing.articlepage import render_article, render_not_found
                     from publishing.parser import parse_article, prepare_for_publish
                     from shared.config import CONTACT_HANDLE
-                    from shared.db import get_run_by_slug, get_carousel_slides_for_run, get_playable_reel_id
+                    from shared.db import get_run_by_slug, get_carousel_slides_for_run, get_playable_reel_id, get_public_corrections
                     run = get_run_by_slug(name[2:])
                     if run and run.get("status") == "published" and run.get("draft_text"):
                         article = parse_article(prepare_for_publish(run["draft_text"], CONTACT_HANDLE))
@@ -175,7 +195,13 @@ def _make_handler(slides_dir):
                             reel_id = get_playable_reel_id(run["id"])
                         except Exception:
                             reel_id = None  # a missing video must never take the article down
-                        page, code = render_article(article, run.get("updated_at"), slides, reel_id).encode("utf-8"), 200
+                        try:
+                            corrections = get_public_corrections(run["id"])
+                        except Exception as e:
+                            # The corrected text still serves; only its note is missing, so be loud about it.
+                            log.error("Corrections missing from article %r: %s", name, e)
+                            corrections = None
+                        page, code = render_article(article, run.get("updated_at"), slides, reel_id, corrections).encode("utf-8"), 200
                     else:
                         page, code = render_not_found().encode("utf-8"), 404
                 except Exception as e:

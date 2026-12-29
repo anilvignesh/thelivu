@@ -12,6 +12,7 @@ Counts verified 2026-10-22.
 |---|---|---|
 | `pipeline_runs` | 343 | one row per story: topic, drafts, verification report, status (`published`, `hold`, `animate`, `kill`, `dropped`), `desk`, `legal_flag` |
 | `publications` | 155 | published articles: run, Telegram message ids, confidence |
+| `corrections` | new | the public corrections log shown on stories and at `/corrections`; append-only, keeps the text before and after |
 | `pending_topics` | 112 | topic queue the spine pops one per tick |
 | `lead_queue` | 26,071 | every lead ever seen from news feeds; ~25k are `dropped`, ~1.5k `queued` since 15 Oct |
 | `seen_items` | 31,292 | de-duplication ledger for feed items |
