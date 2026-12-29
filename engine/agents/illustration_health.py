@@ -37,6 +37,19 @@ TIMEOUT = 45
 _TEST_PROMPT = "a simple wooden chair in a plain room, warm lighting"
 
 
+def _ping_klein():
+    """One real FLUX.2 klein call through the very function the reels use."""
+    from publishing import illustrate
+    if not (illustrate.CF_ACCOUNT_ID and illustrate.CF_API_TOKEN):
+        return None, None, "CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID not set"
+    t0 = time.time()
+    try:
+        illustrate.klein_image(_TEST_PROMPT, illustrate.GEN_W, illustrate.GEN_H, 0, timeout=TIMEOUT)
+        return True, time.time() - t0, None
+    except Exception as e:
+        return False, time.time() - t0, f"{type(e).__name__}: {str(e)[:200]}"
+
+
 def _ping_flux_nvidia():
     """One real (cheap: 10 steps) FLUX.1-dev call against NVIDIA's endpoint —
     same one publishing/illustrate.py actually uses. Returns (ok, latency_s,
@@ -97,14 +110,15 @@ def _ping_cloudflare():
 
 
 def run_health_check():
-    """Test both illustration providers independently, log each, alert once
+    """Test every illustration model independently, log each, alert once
     per provider per broken streak (same one-shot-then-quiet pattern as
     model_health.py, so a sustained outage doesn't spam). Returns a summary
     string. Never raises."""
     from shared.db import add_model_health_check, kv_get, kv_set
 
-    checks = [("flux.1-dev (nvidia, primary)", _ping_flux_nvidia),
-              ("flux-1-schnell (cloudflare, fallback)", _ping_cloudflare)]
+    from publishing.illustrate import KLEIN_LABEL, NVIDIA_LABEL, SCHNELL_LABEL
+    checks = [(KLEIN_LABEL, _ping_klein), (SCHNELL_LABEL, _ping_cloudflare),
+              (NVIDIA_LABEL, _ping_flux_nvidia)]
 
     results = []
     for label, fn in checks:
@@ -142,9 +156,8 @@ def _alert(label, error):
     try:
         from engine.agents.orchestrator import _notify
         _notify(f"⚠️ Illustration provider broken: {label} — {error}. "
-                f"If this is the fallback, it means reels will silently drop "
-                f"to text-slide the next time the primary provider fails too "
-                f"— worth fixing before that happens, not after.")
+                f"Reels use the next model in line while this lasts (klein, then "
+                f"schnell, then NVIDIA); they lose their pictures only if all fail.")
     except Exception as e:
         log.warning("could not send illustration-health alert: %s", e)
 

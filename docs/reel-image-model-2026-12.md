@@ -1,12 +1,13 @@
 # Which model should draw the reel pictures (December 2026)
 
-A recommendation, not a change: `publishing/illustrate.py` still asks FLUX.1-dev on NVIDIA first and FLUX.1-schnell on Cloudflare second.
+**Done 2026-12-29:** Vignesh chose klein 4B. `publishing/illustrate.py` now asks klein, then FLUX.1-schnell on Cloudflare, then FLUX.1-dev on NVIDIA.
+The rest of this note is why.
 
 **Recommendation: make FLUX.2 [klein] 4B on Cloudflare Workers AI the main model.** Same account and token we already use.
 
 | Model | Cost of one reel picture | Notes |
 |---|---|---|
-| FLUX.1-schnell, Cloudflare (today's fallback) | about 96 neurons at 1024x1024, 8 steps | no size or seed control in our calls |
+| FLUX.1-schnell, Cloudflare (the backup) | about 96 neurons at 1024x1024, 8 steps | no size or seed control in our calls |
 | **FLUX.2 [klein] 4B, Cloudflare** | **104 neurons ($0.0011)** | takes width, height and seed, so real 9:16; open weights, Apache 2.0 |
 | FLUX.2 [klein] 9B, Cloudflare | 1,364 neurons ($0.015) | about 7 pictures a day inside the free 10,000 neurons |
 | Gemini 3.1 Flash Image, Google | $0.067 at 1K | paid tier only; about 60 times the cost of klein 4B |
@@ -26,8 +27,6 @@ Kontext dev" for NVIDIA; only its title could be read, and NVIDIA's own notice w
 | Gibberish lettering | none | none |
 
 klein is softer and more shaded than flat screenprint; schnell has the bolder print look when it works. One picture per scene shows a direction, not a failure rate.
-
-When switching: klein takes multipart form data, not JSON, and its step count is fixed at 4, so `_try_cloudflare` needs a new request shape. `illustration_health.py` pings the old models and must follow.
 
 Sources, read 2026-12-29 (some through stored copies up to a month old): [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/),
 [Cloudflare klein 4B notes](https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/),

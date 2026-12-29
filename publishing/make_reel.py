@@ -949,10 +949,10 @@ def make_narrated_reel(run_id, *, dark=None, article_url=None, progress=None,
                     if kv_get("last_illustration_fail_alert") != today:
                         kv_set("last_illustration_fail_alert", today)
                         from engine.agents.orchestrator import _notify
-                        _notify("⚠️ Reel illustration has been failing (FLUX.1-dev "
-                                "on the free NVIDIA key) -- reels are rendering "
-                                "text-only until this clears. Not a Thelivu bug; "
-                                "check ai.api.nvidia.com's status if this persists.")
+                        _notify("⚠️ Reel illustration has been failing on every model "
+                                "(FLUX on Cloudflare, then NVIDIA) -- reels are "
+                                "rendering text-only until this clears. Check the "
+                                "Cloudflare Workers AI status and token first.")
                 except Exception as e:
                     log.warning("illustration-failure alert itself failed: %s", e)
                 # The text-slide look has nothing to vary per sub-shot, so a split
