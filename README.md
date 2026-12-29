@@ -141,11 +141,11 @@ on-screen captions five separate times — reels shipped reading
 `Cabinet(1) advice(2) required(3) = 3 words. Good.` Measured on one article:
 that model leaked 6 captions out of 6; Haiku leaked 0 of 5, at ~$0.01 a reel.
 
-**Illustrations** come from FLUX.1-dev (NVIDIA, free) with FLUX.1-schnell
-(Cloudflare Workers AI, paid $5/mo) as an independently-hosted second provider —
-same model family, shared infrastructure with neither. Capped at 40 images/day,
-which is Cloudflare's included daily allowance, so the bill is $5 flat. If *both*
-providers are down the reel is **not built** rather than shipped pictureless; the
+**Illustrations** come from FLUX.2 [klein] 4B on Cloudflare Workers AI (paid $5/mo),
+then FLUX.1-schnell there, then FLUX.1-dev on NVIDIA (free, failing since October 2026,
+skipped while flagged). Capped at 40 images/day,
+which is Cloudflare's included daily allowance, so the bill is $5 flat. If *all*
+models are down the reel is **not built** rather than shipped pictureless; the
 run keeps no reel row, so the next poll rebuilds it once a provider recovers.
 
 ### The gates that replaced the human tap
