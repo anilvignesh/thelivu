@@ -59,6 +59,33 @@ def extract_urls(text):
     return out
 
 
+# Google's grounded search hands back these wrappers instead of the page's own address, and
+# they expire. Story 564 went out with six of them as its source links.
+SEARCH_REDIRECT = "vertexaisearch.cloud.google.com/grounding-api-redirect/"
+
+
+def _redirect_target(url):
+    try:
+        r = requests.get(url, timeout=20, allow_redirects=False,
+                         headers={"User-Agent": _UA}, stream=True)
+        target = r.headers.get("Location") or ""
+        r.close()
+    except requests.RequestException:
+        return ""
+    return target if target.startswith(("https://", "http://")) else ""
+
+
+def resolve_search_redirects(text):
+    """`text` with each search redirect replaced by the page it points to. One that no
+    longer resolves is left in place, for the publish gate to refuse."""
+    for url in extract_urls(text):
+        if SEARCH_REDIRECT in url:
+            target = _redirect_target(url)
+            if target:
+                text = text.replace(url, target)
+    return text
+
+
 def check_url(url, timeout=20):
     """(status, http_code_or_error). GET, not HEAD — too many sites 405 a HEAD."""
     try:

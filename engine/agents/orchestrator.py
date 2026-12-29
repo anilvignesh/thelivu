@@ -68,6 +68,7 @@ from shared.db import (
     get_dig_updates,
     get_recent_leads_by_source,
 )
+from engine.desks.ek.linkcheck import resolve_search_redirects
 from engine.distribution.gate import review_blockers, review_verdict, source_problems
 from engine.agents.skill_runner import (run_skill, run_structured_skill,
                                         StructuredOutputError, MARK)
@@ -784,6 +785,7 @@ def _revision_loop(brief, dossier, verification, pattern, draft, run_id, topic_l
 
     New research goes through the source verifier before the writer sees it. If it fails
     there, the loop stops with gate KILL/HOLD and the caller ends the run."""
+    draft = resolve_search_redirects(draft)
     # Give the reviewer the recent archive so its charter-mandated anti-monotony /
     # self-similarity check (same opening device / throughline / house line) can
     # actually run against real prior pieces instead of nothing.

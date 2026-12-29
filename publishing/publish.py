@@ -96,7 +96,10 @@ def publish_run(run_id, approved_by_human=False):
 
     if approved_by_human and run.get("status") == "published":
         return {"ok": False, "error": f"run #{run_id} is already published"}
+    from engine.desks.ek.linkcheck import resolve_search_redirects
     from engine.distribution.gate import publish_blockers
+    draft = resolve_search_redirects(draft)
+    run = {**run, "draft_text": draft}
     blocked, retry = publish_blockers(run, approved_by_human)
     if blocked:
         log.warning("Not publishing run #%s: %s", run_id, "; ".join(blocked))

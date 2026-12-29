@@ -86,6 +86,9 @@ _PLACEHOLDERS = [
     re.compile(r"<\s*(?:urls?|links?|source)[^>\n]*>", re.IGNORECASE),
     re.compile(r"\b(?:urls?|links?)\s+(?:here|tk|tbd|to come|in (?:the )?(?:evidence )?dossier)\b", re.IGNORECASE),
     re.compile(r"\b(?:in|per|see|from) (?:the )?(?:evidence )?dossier\b", re.IGNORECASE),
+    # "Permanent links to the CAG PDF ... to be attached at publication" (story 601)
+    re.compile(r"\b(?:urls?|links?)\b[^.\n]{0,120}\bto be (?:attached|added|inserted|supplied|provided|confirmed)\b",
+               re.IGNORECASE),
     re.compile(r"https?://(?:www\.)?example\.(?:com|org|net)\S*", re.IGNORECASE),
 ]
 
@@ -129,6 +132,8 @@ def source_problems(text, desk="news"):
     if out:
         return out, False
     results, dead = linkcheck.check_text(block)
+    if any(linkcheck.SEARCH_REDIRECT in u for u in urls):
+        return ["a source link is a temporary search redirect that no longer opens"], False
     if dead:
         return ["dead source link: " + ", ".join(u for u, _, _ in dead[:3])], False
     working = any(s in (linkcheck.LIVE, linkcheck.BLOCKED) for _, s, _ in results)

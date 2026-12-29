@@ -43,6 +43,8 @@ sweep.content_safety.check = lambda text: None
 linkcheck.check_url = lambda url, timeout=20: link_status.get(url, (linkcheck.LIVE, 200))
 
 GOOD = "https://cag.gov.in/report.pdf"
+REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/"
+linkcheck._redirect_target = lambda url: GOOD if url.endswith("NEW") else ""
 HOUSE = "Drafted with AI assistance, reviewed by a human editor before publishing."
 
 
@@ -110,11 +112,17 @@ def main():
     for name, src in [("no link", "The Hindu; CAG report"), ("[link]", "CAG report [link]"),
                       ("[source URL]", f"CAG [source URL]; {GOOD}"), ("(URL in dossier)", f"CAG (URL in dossier); {GOOD}"),
                       ("[CAG](#)", f"[CAG](#); {GOOD}"), ("[CAG](link)", f"[CAG](link); {GOOD}"),
+                      ("story 601's wording", f"CAG Report No. 5, {GOOD}. Permanent links to the CAG PDF and the "
+                                              "two judgments to be attached at publication"),
+                      ("an expired search redirect", REDIRECT + "OLD"),
                       ("example.com", "https://example.com/report"),
                       ("a dead link", f"{GOOD}; https://a.in/gone")]:
         rid = new_run(review("Ready"), draft(src))
         check(f"{name} blocks the sweep", publish.publish_run(rid)["ok"], False)
         check(f"{name} blocks a tap too", publish.publish_run(rid, approved_by_human=True)["ok"], False)
+    rid = new_run(review("Ready"), draft(f"[CAG]({REDIRECT}NEW)"))
+    check("a live search redirect publishes", publish.publish_run(rid)["ok"])
+    check("with the page's own address", REDIRECT not in db.get_run(rid)["draft_text"] and GOOD in db.get_run(rid)["draft_text"])
     check("no sources block", gate.source_problems("# T\n\nBody.\n\nSources above. " + HOUSE)[0],
           ["it has no sources block"])
     check("a real markdown link passes", gate.source_problems(draft(f"[CAG report]({GOOD})")), ([], False))
