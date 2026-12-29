@@ -9,9 +9,9 @@ The workflow, end to end:
      the record and sets it. `draft_story` never writes that flag, and `build_piece` refuses any beat still marked `_draft`.
   2. build_piece: every figure, date and excerpt is checked against the cited findings, or nothing is built.
   3. Voice: the shared Chatterbox server is started for this pass and released after (reel_worker.ensure_voice/release_voice).
-  4. Render with the animate skill (voice alignment, build, export), then its review. A cut-off or overlapping text, or a
-     cut off the grid, blocks the reel; narration density and dead beats are reported, not blocking.
-  5. GATE 2, the video: a reel that passes every check is stored `ready` and the autopost sweep posts it in the next posting slot (POST_SLOTS_IST in engine/distribution/sweep.py) (Kill in Telegram stops it); only a legal flag or the kill switch stores it `held` for a Post tap.
+  4. Render with the animate skill (voice alignment, build, export), then its review. A cut-off or overlapping text, a
+     cut off the grid, or a sound or pacing fault (quality.py) blocks the reel.
+  5. GATE 2, the video: a reel that passes every check is stored `ready` and the autopost sweep posts it in the next posting slot (POST_SLOTS_IST in engine/distribution/sweep.py) (Kill in Telegram stops it); a legal flag, the kill switch or a script without a passed independent fact check (factcheck.py) stores it `held` for a Post tap.
 
 A story is one `pipeline_runs` row (source 'animate', status 'animate', slug = story name) so the existing reel machinery
 (posting, double-post guard, YouTube cross-post, command center) works unchanged. The status keeps it out of the article
@@ -117,12 +117,15 @@ def _render_steps(piece):
         if rc:
             raise RuntimeError(f"{label} failed: {out[-400:]}")
     rc, review = _sh(["node", "tools/review.mjs", str(piece)])
-    bad = review_blocks(review)
-    if bad:
-        raise RuntimeError("review blocks the reel: " + " | ".join(bad))
+    if rc:                                      # a review that crashed prints no FAIL, which must not read as a pass
+        raise RuntimeError(f"review failed: {review[-400:]}")
     mp4 = piece / "renders" / "final.mp4"
     if not mp4.exists():
         raise RuntimeError("render produced no final.mp4")
+    from publishing.animate import quality
+    bad = review_blocks(review) + quality.problems(piece, mp4, review)
+    if bad:
+        raise RuntimeError("review blocks the reel: " + " | ".join(bad))
     return mp4, review
 
 
@@ -184,11 +187,15 @@ def process(story_path):
 def needs_review(story, review):
     """Reasons a person must look before this reel posts. Empty means every gate passed and the autopost sweep may take it.
 
-    The factual gates (grounding, claim verifier, shape) already had to pass for the story to exist. What is left is what no
-    machine here can judge: a legal flag or the kill switch. Anil, 2026-10-18: "Let it be posted, I'll delete from Instagram if it's troublesome" - layout WARNs and
+    The factual gates (grounding, claim verifier, shape) already had to pass for the story to exist. What is left: a script the
+    independent fact checker never passed, and what no machine here can judge, a legal flag or the kill switch. Anil, 2026-10-18: "Let it be posted, I'll delete from Instagram if it's troublesome" - layout WARNs and
     attributed allegations no longer hold a reel; Kill in Telegram stays as a veto."""
     from shared.db import kv_get, _conn
+    from publishing.animate import factcheck
     out = []
+    unchecked = factcheck.hold_reason(story)
+    if unchecked:
+        out.append(unchecked)
     if kv_get("animate_autopost_off"):
         out.append("auto-post is switched off (kv animate_autopost_off)")
     if story.get("run_id"):

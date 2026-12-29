@@ -68,6 +68,8 @@ from shared.db import (
     get_dig_updates,
     get_recent_leads_by_source,
 )
+from engine.desks.ek.linkcheck import resolve_search_redirects
+from engine.distribution.gate import review_blockers, review_verdict, source_problems
 from engine.agents.skill_runner import (run_skill, run_structured_skill,
                                         StructuredOutputError, MARK)
 
@@ -566,10 +568,23 @@ def _notify_card(emoji, title, body="", report_title=None, report_md=None,
     return msg_id
 
 
-def send_for_approval(run_id, draft_text, verification_report, review_text):
+def _finish_run(run_id, draft, review, verification, gate, **fields):
+    """Store a finished draft and tell the owner. Only a draft the reviewer cleared becomes
+    'pending_human', the status the sweep publishes from; any other is 'held'."""
+    blockers = review_blockers({"trust_gate": gate, "review_text": review})
+    update_run(run_id, trust_gate=gate, draft_text=draft, review_text=review,
+               verification_report=verification,
+               status="held" if blockers else "pending_human", **fields)
+    if blockers:
+        log.info("Run #%s held: %s", run_id, "; ".join(blockers))
+    send_for_approval(run_id, draft, verification, review, blockers)
+    return blockers
+
+
+def send_for_approval(run_id, draft_text, verification_report, review_text, blockers=()):
     """Route the finished draft based on APPROVAL_MODE."""
     if APPROVAL_MODE == "telegram":
-        _send_via_telegram(run_id, draft_text, verification_report, review_text)
+        _send_via_telegram(run_id, draft_text, verification_report, review_text, blockers)
     else:
         _save_to_file(run_id, draft_text, verification_report, review_text)
 
@@ -588,7 +603,7 @@ def _parse_legal_flag(review_text):
     return flag, reason
 
 
-def _send_via_telegram(run_id, draft_text, verification_report, review_text):
+def _send_via_telegram(run_id, draft_text, verification_report, review_text, blockers=()):
     legal_flag, legal_reason = _parse_legal_flag(review_text)
 
     # Persist legal flag to DB
@@ -602,7 +617,12 @@ def _send_via_telegram(run_id, draft_text, verification_report, review_text):
     from publishing.parser import extract_headline
     title = extract_headline(draft_text)[:120] or f"Run #{run_id}"
 
-    parts = [f"📰 <b>New story ready — run #{run_id}</b>", "", f"<b>{_esc(title)}</b>"]
+    if blockers:
+        parts = [f"⏸ <b>Story on hold, not published — run #{run_id}</b>", "", f"<b>{_esc(title)}</b>",
+                 "", f"Why: {_esc('; '.join(blockers))}.",
+                 "It stays on hold unless you approve it or ask for a recheck."]
+    else:
+        parts = [f"📰 <b>New story ready — run #{run_id}</b>", "", f"<b>{_esc(title)}</b>"]
     if legal_flag:
         parts += ["", "⚠️ <b>LEGAL REVIEW REQUIRED before approving.</b>",
                   f"Reason: {_esc(legal_reason)}",
@@ -694,7 +714,14 @@ _MAX_REVISIONS = 2
 
 def _parse_revision(review_text):
     """Return (needs_revision, investigator_tasks, writer_tasks)."""
+    review_text = review_text or ""
     if "REVISION_NEEDED" not in review_text:
+        # "Fix-then-publish" is a revision request too: its required edits go to the writer.
+        if review_verdict(review_text) == "FIX":
+            m = re.search(r"Required edits[^\n:]*:(.*?)(?=^[ \t*_#]*LEGAL-FLAG|\Z)", review_text,
+                          re.DOTALL | re.IGNORECASE | re.MULTILINE)
+            edits = m.group(1).strip(" *_\n") if m else ""
+            return True, "", edits or f"Apply every FIX in this review:\n{review_text}"
         return False, "", ""
     m_inv = re.search(r"Investigator tasks:(.*?)(?:Writer tasks:|END_REVISION)", review_text, re.DOTALL)
     m_wri = re.search(r"Writer tasks:(.*?)END_REVISION", review_text, re.DOTALL)
@@ -703,8 +730,62 @@ def _parse_revision(review_text):
     return True, inv, wri
 
 
-def _revision_loop(brief, dossier, verification, pattern, draft, run_id, topic_label, revision_num=0):
-    """Run reviewer; if REVISION_NEEDED send back to investigator/writer; repeat up to _MAX_REVISIONS."""
+def _verify(brief, dossier, run_id, topic_label):
+    """Source-verify a dossier. Returns (verification, gate), two-source backstop applied."""
+    verification = run_structured_skill(
+        "source-verifier", _with_brief(brief, f"EVIDENCE DOSSIER TO VERIFY:\n\n{dossier}"),
+        marker=_M_GATE, run_id=run_id, topic=topic_label)
+    gate = _parse_gate(verification)
+    log.info("Trust gate: %s", gate)
+
+    # Two-source backstop: if the verifier passed a story (READY / FRAMING-FIX)
+    # while its own table shows a load-bearing claim "Verified" on <2 sources,
+    # override to HOLD. This catches model leniency the prose verdict misses
+    # (the kind that let a single-sourced load-bearing claim publish before).
+    if gate in ("READY-FOR-HUMAN", "FRAMING-FIX"):
+        undersourced = _undersourced_load_bearing(verification)
+        if undersourced:
+            log.warning("Two-source backstop forced HOLD: %s", undersourced)
+            gate = "HOLD"
+            verification += (
+                "\n\n## Two-source backstop (automated)\n"
+                "Forced HOLD — load-bearing claim(s) marked Verified but listing "
+                "fewer than two independent sources (charter §4.1):\n"
+                + "\n".join(f"- {c}" for c in undersourced)
+            )
+    return verification, gate
+
+
+def _framing_directive(verification, gate):
+    """On FRAMING-FIX the facts hold but the verifier flagged how they're framed.
+    Surface that to the writer up front (not buried in the report); the
+    editorial-reviewer then re-checks framing and can still send it back."""
+    if gate != "FRAMING-FIX":
+        return ""
+    fix = _reason_from_report(verification)
+    log.info("FRAMING-FIX: %s", fix or "(see report)")
+    return ("FRAMING FIX REQUIRED (the facts hold; the framing does not). The "
+            "verifier flagged this — apply it and let the evidence speak, do not "
+            f"assert beyond it:\n{fix or '(see the verification report below)'}\n\n")
+
+
+def _source_tasks(draft):
+    """Writer tasks for faults in the draft's sources block; '' when it is sound."""
+    problems, _ = source_problems(draft)
+    if not problems:
+        return ""
+    return ("Fix the Sources block: " + "; ".join(problems) + ". Give the full https:// address "
+            "of each source, copied from the dossier or verification report. Never invent one.")
+
+
+def _revision_loop(brief, dossier, verification, pattern, draft, run_id, topic_label,
+                   gate, revision_num=0):
+    """Review; while the reviewer wants changes, send back to investigator/writer, up to
+    _MAX_REVISIONS. Returns (draft, review, verification, gate).
+
+    New research goes through the source verifier before the writer sees it. If it fails
+    there, the loop stops with gate KILL/HOLD and the caller ends the run."""
+    draft = resolve_search_redirects(draft)
     # Give the reviewer the recent archive so its charter-mandated anti-monotony /
     # self-similarity check (same opening device / throughline / house line) can
     # actually run against real prior pieces instead of nothing.
@@ -715,12 +796,18 @@ def _revision_loop(brief, dossier, verification, pattern, draft, run_id, topic_l
         run_id=run_id, topic=topic_label)
 
     needs_revision, inv_tasks, wri_tasks = _parse_revision(review)
+    # A story the reviewer stopped (Hold/Kill) is not worth another writing pass.
+    if review_verdict(review) != "STOP":
+        source_tasks = _source_tasks(draft)
+        if source_tasks:
+            needs_revision = True
+            wri_tasks = f"{wri_tasks}\n- {source_tasks}".strip()
 
     if not needs_revision or revision_num >= _MAX_REVISIONS:
-        if revision_num >= _MAX_REVISIONS and needs_revision:
-            log.warning("Max revisions (%d) reached — sending to human anyway.", _MAX_REVISIONS)
-            review += f"\n\n[Note: sent after {_MAX_REVISIONS} revision cycles — reviewer still had notes.]"
-        return draft, review
+        if needs_revision:
+            log.warning("Max revisions (%d) reached with notes unresolved.", _MAX_REVISIONS)
+            review += f"\n\n[Note: {_MAX_REVISIONS} revision cycles done; notes still unresolved.]"
+        return draft, review, verification, gate
 
     log.info("Reviewer requested revision (cycle %d/%d).", revision_num + 1, _MAX_REVISIONS)
 
@@ -730,10 +817,20 @@ def _revision_loop(brief, dossier, verification, pattern, draft, run_id, topic_l
             f"REVISION REQUEST FROM EDITORIAL REVIEWER:\n\n{inv_tasks}\n\n"
             f"ORIGINAL DOSSIER:\n\n{dossier}"
         )
+        earlier = dossier
         dossier = run_structured_skill(
             "news-investigator", _with_brief(brief, revision_prompt),
             marker=_M_DOSSIER, max_tokens=_INVESTIGATOR_MAX_TOKENS,
             run_id=run_id, topic=topic_label)
+        # The earlier dossier goes along because the revised one may hold only the additions,
+        # and the draft still rests on both.
+        verification, gate = _verify(
+            brief, f"{dossier}\n\nEARLIER DOSSIER (still in use where the above does not "
+                   f"correct it):\n\n{earlier}", run_id, topic_label)
+        if gate in ("KILL", "HOLD"):
+            log.warning("New research failed verification (%s) — stopping run #%s.", gate, run_id)
+            return draft, review, verification, gate
+    framing = _framing_directive(verification, gate) if inv_tasks else ""
 
     if wri_tasks:
         log.info("Re-running writer with revision tasks...")
@@ -744,27 +841,28 @@ def _revision_loop(brief, dossier, verification, pattern, draft, run_id, topic_l
         prior_draft = draft
         draft = run_skill("article-writer",
             _with_brief(brief,
-                f"{revision_prompt}\n\nDOSSIER:\n\n{dossier}\n\n"
+                f"{framing}{revision_prompt}\n\nDOSSIER:\n\n{dossier}\n\n"
                 f"VERIFICATION REPORT:\n\n{verification}\n\nPATTERN:\n\n{pattern}"),
             run_id=run_id, topic=topic_label,
             max_tokens=_WRITER_MAX_TOKENS)
     elif inv_tasks:
+        prior_draft = draft
         # Investigator produced new material — re-run writer too
         draft = run_skill("article-writer",
             _with_brief(brief,
-                f"UPDATED DOSSIER (revised by investigator):\n\n{dossier}\n\n"
+                f"{framing}UPDATED DOSSIER (revised by investigator):\n\n{dossier}\n\n"
                 f"VERIFICATION REPORT:\n\n{verification}\n\nPATTERN:\n\n{pattern}"),
             run_id=run_id, topic=topic_label,
             max_tokens=_WRITER_MAX_TOKENS)
 
-    if not (draft or "").strip() and wri_tasks:
+    if not (draft or "").strip() and (wri_tasks or inv_tasks):
         # The revision came back with no text (reasoning ate the token budget).
         # An empty draft must never replace a real one and go to the owner.
         log.warning("Writer revision returned no text — keeping the previous draft.")
         draft = prior_draft
 
     return _revision_loop(brief, dossier, verification, pattern, draft,
-                          run_id, topic_label, revision_num + 1)
+                          run_id, topic_label, gate, revision_num + 1)
 
 
 # ---------------------------------------------------------------------------
@@ -981,6 +1079,20 @@ def _route_spine_failure(run_id, label, err, fail_key, requeue_fn, drop_fn):
         log.warning("Item %s failed %d× (non-outage, will retry): %s", fail_key, n, err)
 
 
+def _stop_at_trust_gate(run_id, gate, verification, display_label, display_title):
+    """End a run the source verifier stopped: store the report, tell the owner."""
+    update_run(run_id, trust_gate=gate, verification_report=verification, status=gate.lower())
+    reason = _reason_from_report(verification)
+    verb = "Killed" if gate == "KILL" else "Held"
+    _notify_card(
+        "❌" if gate == "KILL" else "⏸",
+        f"{display_label} {verb} — run #{run_id}",
+        body=f"<b>{_esc(display_title[:160])}</b>" + (f"\n\n{_md_to_tg_html(reason, limit=300)}" if reason else ""),
+        report_title=f"Verification — run #{run_id}", report_md=verification,
+    )
+    return None
+
+
 def _run_spine(brief, investigate_input, run_id, topic_label, display_label,
                display_title, on_pause):
     """The shared investigation spine: investigate → verify → trust gate →
@@ -997,54 +1109,11 @@ def _run_spine(brief, investigate_input, run_id, topic_label, display_label,
             "news-investigator", _with_brief(brief, investigate_input),
             marker=_M_DOSSIER, max_tokens=_INVESTIGATOR_MAX_TOKENS,
             run_id=run_id, topic=topic_label)
-        verification = run_structured_skill(
-            "source-verifier", _with_brief(brief, f"EVIDENCE DOSSIER TO VERIFY:\n\n{dossier}"),
-            marker=_M_GATE, run_id=run_id, topic=topic_label)
-
-        gate = _parse_gate(verification)
-        log.info("Trust gate: %s", gate)
-
-        # Two-source backstop: if the verifier passed a story (READY / FRAMING-FIX)
-        # while its own table shows a load-bearing claim "Verified" on <2 sources,
-        # override to HOLD. This catches model leniency the prose verdict misses
-        # (the kind that let a single-sourced load-bearing claim publish before).
-        if gate in ("READY-FOR-HUMAN", "FRAMING-FIX"):
-            undersourced = _undersourced_load_bearing(verification)
-            if undersourced:
-                log.warning("Two-source backstop forced HOLD: %s", undersourced)
-                gate = "HOLD"
-                verification += (
-                    "\n\n## Two-source backstop (automated)\n"
-                    "Forced HOLD — load-bearing claim(s) marked Verified but listing "
-                    "fewer than two independent sources (charter §4.1):\n"
-                    + "\n".join(f"- {c}" for c in undersourced)
-                )
-
+        verification, gate = _verify(brief, dossier, run_id, topic_label)
         if gate in ("KILL", "HOLD"):
-            update_run(run_id, trust_gate=gate, verification_report=verification, status=gate.lower())
-            reason = _reason_from_report(verification)
-            verb = "Killed" if gate == "KILL" else "Held"
-            _notify_card(
-                "❌" if gate == "KILL" else "⏸",
-                f"{display_label} {verb} — run #{run_id}",
-                body=f"<b>{_esc(display_title[:160])}</b>" + (f"\n\n{_md_to_tg_html(reason, limit=300)}" if reason else ""),
-                report_title=f"Verification — run #{run_id}", report_md=verification,
-            )
-            return None
+            return _stop_at_trust_gate(run_id, gate, verification, display_label, display_title)
 
-        # On FRAMING-FIX the facts hold but the verifier flagged how they're framed.
-        # Surface that requirement to the writer up front (not buried in the report);
-        # the editorial-reviewer then re-checks framing and can still send it back.
-        framing_directive = ""
-        if gate == "FRAMING-FIX":
-            fix = _reason_from_report(verification)
-            log.info("FRAMING-FIX: %s", fix or "(see report)")
-            framing_directive = (
-                "FRAMING FIX REQUIRED (the facts hold; the framing does not). The "
-                "verifier flagged this — apply it and let the evidence speak, do not "
-                f"assert beyond it:\n{fix or '(see the verification report below)'}\n\n"
-            )
-
+        framing_directive = _framing_directive(verification, gate)
         update_run(run_id, trust_gate=gate, status="writing")
         pattern = run_skill("pattern-synthesizer",
             _with_brief(brief, f"VERIFIED DOSSIER:\n\n{dossier}\n\nVERIFICATION REPORT:\n\n{verification}"),
@@ -1057,8 +1126,10 @@ def _run_spine(brief, investigate_input, run_id, topic_label, display_label,
                 f"PATTERN ANALYSIS:\n\n{pattern}"),
             run_id=run_id, topic=topic_label,
             max_tokens=_WRITER_MAX_TOKENS)
-        draft, review = _revision_loop(brief, dossier, verification, pattern, draft,
-                                       run_id, topic_label)
+        draft, review, verification, gate = _revision_loop(
+            brief, dossier, verification, pattern, draft, run_id, topic_label, gate)
+        if gate in ("KILL", "HOLD"):
+            return _stop_at_trust_gate(run_id, gate, verification, display_label, display_title)
         return (draft, review, verification, gate)
     except StructuredOutputError as e:
         _halt_run(run_id, e.skill_name, e.raw)
@@ -1310,16 +1381,9 @@ def _run_topic_intake(pending):
         return
     draft, review, verification, gate = result
 
-    update_run(live_run_id,
-        throughline=(angle or topic_text)[:200],
-        trust_gate=gate,
-        draft_text=draft,
-        review_text=review,
-        verification_report=verification,
-        status="pending_human",
-    )
-    send_for_approval(live_run_id, draft, verification, review)
-    log.info("Topic pipeline complete. Run #%d pending review.", live_run_id)
+    held = _finish_run(live_run_id, draft, review, verification, gate,
+                       throughline=(angle or topic_text)[:200])
+    log.info("Topic pipeline complete. Run #%d %s.", live_run_id, "held" if held else "ready to publish")
 
 
 def run_daily_cycle():
@@ -1629,13 +1693,8 @@ def run_daily_cycle():
         return
     draft, review, verification, gate = result
 
-    update_run(run_id,
-        trust_gate=gate, draft_text=draft, review_text=review,
-        verification_report=verification, status="pending_human",
-    )
-    log.info("Sending draft for approval (run #%d)...", run_id)
-    send_for_approval(run_id, draft, verification, review)
-    log.info("=== Cycle complete. Run #%d pending human review. ===", run_id)
+    held = _finish_run(run_id, draft, review, verification, gate)
+    log.info("=== Cycle complete. Run #%d %s. ===", run_id, "held" if held else "ready to publish")
 
 
 # ---------------------------------------------------------------------------
@@ -2057,7 +2116,12 @@ def run_chief_of_staff():
                     # retained on kill), so this isn't "always recheck" --
                     # check the real row, not the summary's None.
                     full = get_run(rid) or {}
-                    if (full.get("draft_text") or "").strip():
+                    if (full.get("draft_text") or "").strip() and review_blockers(full):
+                        # Requeued as it stands it would only be held again.
+                        update_run(rid, status="recheck_requested")
+                        actions_taken.append(
+                            f"🔬 run #{rid} was not cleared by the reviewer -- routed to recheck")
+                    elif (full.get("draft_text") or "").strip():
                         update_run(rid, status="pending_human")
                         actions_taken.append(f"📬 requeued run #{rid} to the gate")
                     else:
@@ -2586,12 +2650,10 @@ def recheck_run(run_id, note=""):
     if result is None:
         return  # killed / held-again / halted / paused — already handled + notified
     draft, review, verification, gate = result
-    update_run(run_id, trust_gate=gate, draft_text=draft, review_text=review,
-               verification_report=verification, status="pending_human")
-    _notify_card("🔄", f"Re-checked story now ready — run #{run_id}",
-                 body=f"<b>{_esc(throughline[:160])}</b>\n\nIt developed enough to publish — "
-                      "the fuller draft is below for your decision.")
-    send_for_approval(run_id, draft, verification, review)
+    held = _finish_run(run_id, draft, review, verification, gate)
+    if not held:
+        _notify_card("🔄", f"Re-checked story now ready — run #{run_id}",
+                     body=f"<b>{_esc(throughline[:160])}</b>\n\nIt developed enough to publish.")
 
 
 def process_recheck_requests():

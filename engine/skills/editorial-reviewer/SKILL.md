@@ -49,7 +49,7 @@ Run the draft against these checks. For each, return PASS or the specific fix ne
    - Flag anything a defamation lawyer would circle. When unsure, recommend the human get a legal read.
 
 5. **Transparency.**
-   - Are sources linked? Is provenance noted where a lead came from a partisan source? Is a confidence label assignable?
+   - Does every source carry a full `https://` link, with no stand-in text such as "[link]"? Is provenance noted where a lead came from a partisan source? Is a confidence label assignable?
 
 6. **Self-similarity (anti-monotony).**
    - Compare the draft's *opening device, throughline, and conclusion* against the last several pieces (read them from the archive). If the hook (e.g. a "two truths" paradox), the spine (e.g. "ordinary people vs private capital"), or the landing (e.g. "watch whether they invest or privatise") echoes a recent pattern, FLAG it.
@@ -135,9 +135,17 @@ LEGAL-REASON: [if YES — exactly what triggered it: which named person, which u
 - The story includes a claim that, if false, would expose the channel to a defamation action
 - The draft uses language that asserts guilt or motive beyond what the evidence establishes ("corrupt", "fraudulent", "criminal" without a court finding)
 
-When LEGAL-FLAG is YES, the human editor must get a legal read before approving. This is not optional.
+When LEGAL-FLAG is YES, the owner is warned on the story's card and in the publish notice.
 
-Note: `APPROVED` means the story clears the quality and editorial gates and is ready for the human. The human remains the final guard — this stage never publishes directly.
+**The Verdict line is enforced by code** (`engine/distribution/gate.py`):
+- `Ready`: the story publishes without anyone else reading it. Choose it only if you would stand behind the piece exactly as written.
+- `Fix-then-publish`: your required edits go back to the writer, and you review the result. Make each edit specific enough to apply. Do not use it for optional polish.
+- `Hold` or `Kill`: the story does not publish.
+- Write exactly one of the four words. A missing or unclear verdict holds the story.
+
+`LEGAL-FLAG` is a separate warning to the owner and does not stop publication. Set it honestly, and do not choose `Hold` only because it is YES. Choose `Hold` when the piece itself is not sound, for example when a damaging claim is stated beyond what was verified.
+
+Note: `APPROVED` means the story clears the quality and editorial gates and is ready to publish. There may be no human read after you, so review as the last check.
 
 ## Example
 

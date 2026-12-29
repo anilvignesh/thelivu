@@ -178,7 +178,7 @@ _PAGE = """<!DOCTYPE html>
 <div id="top"></div>
 {masthead}
 {body}
-<footer>Every story fact-checked before it reaches you &middot; <a href="/sources">our sources</a>{footer_social} &middot; <a href="/bio">link in bio</a></footer>
+<footer>Every story fact-checked before it reaches you &middot; <a href="/sources">our sources</a> &middot; <a href="/corrections">corrections</a>{footer_social} &middot; <a href="/bio">link in bio</a></footer>
 <script>
 (function() {{
   document.documentElement.classList.add('js');

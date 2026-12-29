@@ -161,6 +161,32 @@ def extract_headline(raw_md):
     return parse_article(strip_scaffolding(raw_md)).title
 
 
+# Who checked the piece is a fact about how it was published, so code states it at publish
+# time (publishing.publish.publish_run) and the writer never does.
+_BY_HUMAN = "approved by a human editor before publishing"
+_BY_MACHINE = "checked by automated editorial review before publishing, not by a human editor"
+_REVIEW_CLAIM = re.compile(
+    r",?\s*(?:and\s+)?(?:(?:reviewed|checked|edited|approved)\s+by\s+(?:a\s+)?human(?:\s+(?:editors?|reviewers?))?"
+    r"|human[- ]reviewed"
+    r"|checked\s+by\s+automated\s+editorial\s+review\s+before\s+publishing,\s+not\s+by\s+a\s+human\s+editor)"
+    r"(?:\s+before\s+(?:publishing|publication))?", re.IGNORECASE)
+_AI_LINE = "Drafted with AI assistance"
+
+
+def state_review(md, approved_by_human):
+    """The draft with one true statement of who checked it, replacing whatever it claimed."""
+    text = _REVIEW_CLAIM.sub("", md or "")
+    claim = _BY_HUMAN if approved_by_human else _BY_MACHINE
+    head, found, tail = text.rpartition(_AI_LINE)
+    if found:
+        return f"{head}{_AI_LINE}, {claim}{tail}"
+    return (text.rstrip() + f"\n\n—\nSources above. {_AI_LINE}, {claim}. "
+            "Spotted an error? We correct openly — [contact].")
+
+
+# Reaches a page only for a story published before 2026-12-29 whose draft carried no footer
+# of its own: publish_run now stores the statement in the draft. Left as it was so that a
+# deploy does not silently reword stories that are already live.
 FOOTER = (
     "\n\n—\n"
     "Sources above. Drafted with AI assistance, reviewed by a human editor "
