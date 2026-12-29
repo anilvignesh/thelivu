@@ -113,6 +113,10 @@ CHECK_INTERVAL_HOURS = int(os.environ.get("CHECK_INTERVAL_HOURS", "6"))
 # Sonnet 5.5 (2026-12-08): same $2/$10 as Sonnet 5, cache reads $0.10, current Sonnet.
 # It rejects thinking {"type": "disabled"} (use {"type": "between_tools"}) and forced tool_choice.
 CLAUDE_MODEL    = os.environ.get("THELIVU_CLAUDE_MODEL", "claude-sonnet-5-5")
+# Always sent with CLAUDE_MODEL calls. "high" is what Sonnet 5.5 already did when the
+# field was omitted; Sonnet 5.6's own default is "medium", so leaving it out would make
+# a model switch also quietly lower the effort. engine/model_compare.py measures both.
+CLAUDE_EFFORT   = os.environ.get("THELIVU_CLAUDE_EFFORT", "high")
 # Triage/selection/gating runs here — same Claude family, ~1/3 the price.
 # Journalism (writing, editorial, verification) never routes to it.
 HAIKU_MODEL     = os.environ.get("THELIVU_HAIKU_MODEL", "claude-haiku-5-5")

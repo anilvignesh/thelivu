@@ -89,10 +89,11 @@ def extract_claims_from_transcript(transcript: str) -> dict:
     client = Anthropic()
     resp = client.messages.create(
         model=CLAUDE_MODEL,
-        max_tokens=2000,
+        max_tokens=16000,   # includes thinking, which Sonnet 5.5 and 5.6 do by default
         messages=[{"role": "user", "content": CLAIM_EXTRACTION_PROMPT + transcript}],
     )
-    text = resp.content[0].text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    # A thinking block can come first, so pick the text blocks by type.
+    text = "".join(b.text for b in resp.content if b.type == "text").strip().removeprefix("```json").removeprefix("```").removesuffix("```")
     return json.loads(text)
 
 

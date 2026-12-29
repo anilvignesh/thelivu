@@ -1,4 +1,4 @@
-anthropic>=0.40.0
+anthropic>=0.77.0  # first checked version whose messages.create takes output_config (effort)
 openai>=1.30.0
 psycopg2-binary>=2.9
 python-telegram-bot>=21.0

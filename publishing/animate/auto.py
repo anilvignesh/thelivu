@@ -150,10 +150,21 @@ def _client():
     return anthropic.Anthropic()
 
 
+# Room for thinking on top of the answer. Anthropic suggests about 16,000 for documents
+# at low effort; 15,000 keeps the 6,000-token story call under the SDK's 21,333 limit
+# for a request that does not stream.
+_THINKING_ROOM = 15_000
+
+
 def _ask(system, user, max_tokens=4000):
+    """`max_tokens` is the size of the ANSWER; thinking room is added on top.
+
+    Sonnet 5.6 cannot turn thinking off ("disabled" and "between_tools" are both a
+    400), so this asks for low effort instead, which Sonnet 5.5 accepts too.
+    """
     from shared.config import CLAUDE_MODEL as MODEL
-    r = _client().messages.create(model=MODEL, max_tokens=max_tokens, system=system,
-                                  thinking={"type": "between_tools"},  # Sonnet 5.5 rejects "disabled"; this is its thinking-off mode
+    r = _client().messages.create(model=MODEL, max_tokens=max_tokens + _THINKING_ROOM, system=system,
+                                  output_config={"effort": "low"},
                                   messages=[{"role": "user", "content": user}])
     return "".join(b.text for b in r.content if b.type == "text")
 
