@@ -137,6 +137,16 @@ _PAGE = """<!DOCTYPE html>
   aside.callout b {{
     font-family: var(--sans); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--alert);
   }}
+  /* a dated correction: same furniture as the view label, sits above the story it corrects */
+  aside.correction {{
+    border: 2px solid var(--accent); padding: .8rem 1rem; margin: 0 0 1.5rem;
+    font-size: .95rem; line-height: 1.5;
+  }}
+  aside.correction b {{
+    font-family: var(--sans); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
+  }}
+  aside.correction p {{ margin-bottom: .6rem; }}
+  aside.correction a.log {{ font-family: var(--sans); font-size: .8rem; }}
   hr {{ border: none; border-top: 1px solid var(--line); margin: 2rem 0; }}
   article a {{ color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }}
   #reading-progress {{ position: fixed; top: 0; left: 0; height: 3px; width: 0%; background: var(--accent); z-index: 10; }}
@@ -158,7 +168,7 @@ _PAGE = """<!DOCTYPE html>
 <h1>{title}</h1>
 {body}
 </article>
-<footer><a href="/">&larr; all Thelivu stories</a></footer>
+<footer><a href="/">&larr; all Thelivu stories</a> &nbsp; <a href="/corrections">Corrections</a></footer>
 <script>
 (function() {{
   var bar = document.getElementById('reading-progress');
@@ -221,10 +231,21 @@ def _reel_figure(reel_id, title):
     )
 
 
-def render_article(article, published_at=None, slides=None, reel_id=None):
+def _corrections_html(corrections):
+    """The dated note(s) saying what changed, newest first, above the story itself."""
+    if not corrections:
+        return ""
+    notes = "".join(
+        f'<p><b>Correction, {html.escape(str(c["corrected_at"])[:10])}</b><br>{_inline(c["note"])}</p>'
+        for c in corrections)
+    return f'<aside class="correction">{notes}<a class="log" href="/corrections">All corrections</a></aside>\n'
+
+
+def render_article(article, published_at=None, slides=None, reel_id=None, corrections=None):
     """article: a publishing.parser.Article from the prepared draft.
     slides: rows from shared.db.get_carousel_slides_for_run(), or None/[] —
-    woven into the body as scroll-reveal figures, see _blocks_to_html."""
+    woven into the body as scroll-reveal figures, see _blocks_to_html.
+    corrections: this story's rows from shared.db.get_public_corrections()."""
     date = ""
     if published_at:
         # both TIMESTAMP (postgres) and TEXT (sqlite) arrive stringifiable
@@ -236,7 +257,7 @@ def render_article(article, published_at=None, slides=None, reel_id=None):
         base_css=BASE_CSS,
         header=header("Article"),
         status=status_block(article.confidence_label, "Published " + (date or "recently")),
-        body=_reel_figure(reel_id, article.title) + _blocks_to_html(article.blocks, slides),
+        body=_corrections_html(corrections) + _reel_figure(reel_id, article.title) + _blocks_to_html(article.blocks, slides),
     )
 
 

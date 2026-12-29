@@ -33,7 +33,7 @@ The reference script (`scripts/publish.py`) enforces this with an interactive co
 
 ## Corrections
 
-A correction is issued the same way — by human action. Edit the channel post (or append a clearly-marked correction), and write a record to the corrections log with what was wrong and what was fixed. Corrections are fast and open; never a silent deletion. This is also your regulatory takedown/grievance path — keep it operable within a few hours.
+A correction is issued the same way — by human action. Use **Correct** on the published story in the command center: it fixes the story, puts a dated note on it saying what changed, and adds the entry to the public log at `/corrections`. If the error also appears in the channel post, edit that post by hand (or append a clearly-marked correction). Corrections are fast and open; never a silent deletion. This is also your regulatory takedown/grievance path — keep it operable within a few hours.
 
 ## Setup (one time)
 
