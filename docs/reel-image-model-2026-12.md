@@ -1,7 +1,6 @@
 # Which model should draw the reel pictures (December 2026)
 
 A recommendation, not a change: `publishing/illustrate.py` still asks FLUX.1-dev on NVIDIA first and FLUX.1-schnell on Cloudflare second.
-No image was generated for this note, so quality in our style is untested.
 
 **Recommendation: make FLUX.2 [klein] 4B on Cloudflare Workers AI the main model.** Same account and token we already use.
 
@@ -17,10 +16,18 @@ Why not stay on NVIDIA: the October audit records FLUX.1-dev failing there, and 
 klein 4B returns a filtered black frame for harmless prompts. A public model list also has a change titled "remove retired FLUX.1 dev, schnell and
 Kontext dev" for NVIDIA; only its title could be read, and NVIDIA's own notice was not found, so treat retirement as likely, not confirmed.
 
-Before switching:
-1. Make the same six real prompts with schnell and klein 4B (about 1,200 neurons, inside the free day) and pick by eye. Add Z-Image Turbo if a slow
-   local backup is wanted.
-2. klein takes multipart form data, not JSON, and its step count is fixed at 4, so `_try_cloudflare` needs a new request shape. `illustration_health.py` pings the old models and must follow.
+**Side-by-side test, 2026-12-29** (six scenes in our house style, one picture each per model, judged by Claude, not yet by a person):
+
+| | FLUX.1-schnell | FLUX.2 klein 4B |
+|---|---|---|
+| Matches the scene | 2 of 6, 3 partly, 1 not (it drew two people and no canal) | 5 of 6, 1 mostly |
+| Size | 1024x1024, a 9:16 crop loses 44% of the width | 768x1344 |
+| Time | 2 to 8 s | 3 to 6 s |
+| Gibberish lettering | none | none |
+
+klein is softer and more shaded than flat screenprint; schnell has the bolder print look when it works. One picture per scene shows a direction, not a failure rate.
+
+When switching: klein takes multipart form data, not JSON, and its step count is fixed at 4, so `_try_cloudflare` needs a new request shape. `illustration_health.py` pings the old models and must follow.
 
 Sources, read 2026-12-29 (some through stored copies up to a month old): [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/),
 [Cloudflare klein 4B notes](https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/),
