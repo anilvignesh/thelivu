@@ -34,8 +34,7 @@ REEL_VIEW_LABEL = "A VIEW FROM THE RECORD"
 STANDFIRST = (
     "*From Thelivu — explanatory journalism on the side of ordinary people. It "
     "argues a view and tells you when it's doing so. Facts are sourced and "
-    "confirmed; the opinion is mine and is flagged. Drafted with AI assistance, "
-    "reviewed by a human editor.*"
+    "confirmed; the opinion is mine and is flagged. Drafted with AI assistance.*"
 )
 
 _CONF_BY_SHAPE = {"A": "Confirmed", "B": "Contested"}

@@ -43,6 +43,10 @@ cf_account = app.get("CLOUDFLARE_ACCOUNT_ID", "")
 # be erased on the next run — it has to be sourced here to survive.
 anthropic_key = app.get("ANTHROPIC_API_KEY", "")
 
+# Added 2026-12-29 for the independent reel fact check (publishing/animate/factcheck.py).
+# Without it every animate reel is held for a person instead of posting itself.
+gemini_key = app.get("GEMINI_API_KEY", "")
+
 missing = [n for n, v in [("DATABASE_PUBLIC_URL", db_url),
                           ("NVIDIA_API_KEY", nvidia_key),
                           ("ANTHROPIC_API_KEY", anthropic_key)] if not v]
@@ -52,6 +56,9 @@ if missing:
 if not (tg_token and tg_chat):
     print("NOTE: TELEGRAM_BOT_TOKEN/TELEGRAM_DRAFT_CHAT_ID not found — reels will "
           "build fine but won't be pushed to Telegram for review", file=sys.stderr)
+if not gemini_key:
+    print("NOTE: GEMINI_API_KEY not found — the independent reel fact check cannot run, "
+          "so every animate reel will be held for review", file=sys.stderr)
 if not (cf_token and cf_account):
     print("NOTE: CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID not found — the "
           "Cloudflare illustration fallback stays inactive, FLUX-only", file=sys.stderr)
@@ -63,13 +70,16 @@ with open(out_path, "w") as f:
     f.write(f"SLIDE_SERVER_BASE_URL={base_url}\n")
     f.write(f"TELEGRAM_BOT_TOKEN={tg_token}\n")
     f.write(f"TELEGRAM_DRAFT_CHAT_ID={tg_chat}\n")
+    if gemini_key:
+        f.write(f"GEMINI_API_KEY={gemini_key}\n")
     if cf_token:
         f.write(f"CLOUDFLARE_API_TOKEN={cf_token}\n")
     if cf_account:
         f.write(f"CLOUDFLARE_ACCOUNT_ID={cf_account}\n")
 print("wrote vars: DATABASE_URL, NVIDIA_API_KEY, ANTHROPIC_API_KEY, "
       "SLIDE_SERVER_BASE_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_DRAFT_CHAT_ID" +
-      (", CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID" if cf_token else ""))
+      (", CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID" if cf_token else "") +
+      (", GEMINI_API_KEY" if gemini_key else ""))
 PYEOF
 
 # Diff against what's already there before touching anything — this script

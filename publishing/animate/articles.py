@@ -19,7 +19,7 @@ import json
 import re
 import sys
 
-from publishing.animate import auto
+from publishing.animate import auto, factcheck
 from publishing.animate.auto import _kv, _db, _tries, log
 
 WINDOW_DAYS = 30
@@ -163,6 +163,10 @@ def attempt(run_id):
             problems += [f"unsupported: {u}" for u in auto.verify_claims(story, rows, header)]
         except Exception as e:                                   # noqa: BLE001
             problems.append(f"verifier could not run: {type(e).__name__}: {e}")
+        if not problems:                                         # another provider reads it last, once the cheaper checks are clean
+            problems += [f"unsupported: {u}" for u in factcheck.gate(
+                story, rows, known=a["headline"],
+                context=f"the verification report says: {a['report'][:3500]} A claim it marks Allegation-only must be attributed to who alleges it.")]
         if not problems:
             return story
         feedback, prev = "; ".join(problems)[:1600], story

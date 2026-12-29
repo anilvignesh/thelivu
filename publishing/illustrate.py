@@ -1,5 +1,13 @@
-"""Conceptual illustrations for reel beats — FLUX.1-dev on the free NVIDIA key,
-with FLUX.1-schnell on Cloudflare Workers AI as a secondary provider.
+"""Conceptual illustrations for reel beats — FLUX.2 [klein] 4B on Cloudflare
+Workers AI, then FLUX.1-schnell there, then FLUX.1-dev on the free NVIDIA key.
+
+**Order changed 2026-12-29 (Vignesh's call after a side-by-side test).** On six
+scenes in this style klein fully matched five and schnell two; klein also takes a
+size and a seed, so a reel gets a real 9:16 picture instead of a cropped square.
+FLUX.1-dev on NVIDIA had been failing since October and is now only the last
+resort, skipped while the health check has it flagged. A transport failure moves
+to the next model with the same prompt; a content refusal walks `prompt_ladder`.
+The notes below on NVIDIA as the primary are the history of how this got here.
 
 The lane is **conceptual illustration**: symbolic, non-photoreal, no text and no
 recognisable real faces. That is a brand rule, not an aesthetic preference — an
@@ -36,6 +44,14 @@ CF_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
 CF_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
 CF_FLUX_URL = ("https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/"
               "@cf/black-forest-labs/flux-1-schnell")
+CF_KLEIN_URL = ("https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/"
+                "@cf/black-forest-labs/flux-2-klein-4b")
+
+# The names the health check logs and flags each model under. It imports these, so
+# the flag read here is always the one written there.
+KLEIN_LABEL = "flux-2-klein-4b (cloudflare, primary)"
+SCHNELL_LABEL = "flux-1-schnell (cloudflare, fallback)"
+NVIDIA_LABEL = "flux.1-dev (nvidia, last resort)"
 # 9:16-ish at a size the endpoint accepts; frames are resized to 1080x1920.
 GEN_W, GEN_H = 768, 1344
 # The transpose, for long-form's 1920x1080 frames. Same pixel budget, same
@@ -380,6 +396,43 @@ def scene_from_beat(caption, spoken=""):
             f"Use objects and simple figures, no words.")
 
 
+class Refused(Exception):
+    """The model declined this prompt. A different prompt may pass; the same one will not."""
+
+
+def klein_image(prompt, width, height, seed, timeout=60):
+    """One FLUX.2 klein call. Returns the image bytes; raises Refused on a content refusal and requests' errors on the rest.
+
+    Multipart even for a bare prompt, and no `steps` (fixed at 4 on Cloudflare). The health check calls this same
+    function, so a request-shape mistake cannot hide the way schnell's rejected `seed` did for three days."""
+    import requests
+    r = requests.post(
+        CF_KLEIN_URL.format(account=CF_ACCOUNT_ID),
+        headers={"Authorization": f"Bearer {CF_API_TOKEN}"},
+        files={k: (None, str(v)) for k, v in
+               (("prompt", prompt), ("width", width), ("height", height), ("seed", seed))},
+        timeout=timeout,
+    )
+    if 400 <= r.status_code < 500 and r.status_code != 429 and "flagged" in r.text.lower():
+        raise Refused(r.text[:200])
+    r.raise_for_status()
+    b64 = (r.json().get("result") or {}).get("image")
+    if not b64:
+        raise ValueError("200 OK but no image data in response")
+    return base64.b64decode(b64)
+
+
+def _is_blank(data):
+    """An unreadable or single-tone picture. klein returns compact JPEGs, so MIN_IMAGE_BYTES would throw away good dark frames."""
+    import io
+    from PIL import Image
+    try:
+        lo, hi = Image.open(io.BytesIO(data)).convert("L").getextrema()
+    except Exception:
+        return True
+    return hi - lo < 16
+
+
 def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
                          ground=STYLE, size=None):
     """Render one illustration per scene. Returns a list of Paths, or None in a
@@ -418,8 +471,9 @@ def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
     from shared.nvidia import call_with_retry
 
     key = os.environ.get("NVIDIA_API_KEY", "")
-    if not key:
-        log.warning("NVIDIA_API_KEY not set — no illustrations")
+    cloudflare = bool(CF_ACCOUNT_ID and CF_API_TOKEN)
+    if not (key or cloudflare):
+        log.warning("neither CLOUDFLARE_* nor NVIDIA_API_KEY set — no illustrations")
         return [None] * len(scenes)
 
     out_dir = Path(out_dir)
@@ -464,42 +518,43 @@ def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
         data = base64.b64decode(art["base64"])
         return data if len(data) >= MIN_IMAGE_BYTES else None
 
-    def _primary_flagged_broken():
-        """Has the illustration health check flagged FLUX/NVIDIA as down?
-
-        Key and label are illustration_health.py's own (`alert_key`), so the flag
-        this reads is exactly the one that check raises and clears — no second
-        source of truth about provider health. Best-effort by design: if the flag
-        can't be read, fall through and try the provider, because a KV blip must
-        not be able to disable the primary renderer.
-        """
+    def _flagged(label):
+        """Has the illustration health check flagged this model as down? Best-effort:
+        a KV blip must not be able to disable a renderer."""
         try:
             from shared.db import kv_get
-            primary_down = bool(kv_get("illustration_health_alerted_flux.1-dev (nvidia, primary)"))
-            # Only skip the primary if the FALLBACK is actually healthy. Skipping
-            # towards a provider that is itself flagged broken does not avoid a
-            # failure, it just reaches it faster and with no attempt made at all —
-            # which is how reels #97-#100 rendered with no images on 2026-09-08
-            # while BOTH providers were flagged. A dead primary is still worth
-            # trying when the alternative is nothing.
-            fallback_down = bool(kv_get("illustration_health_alerted_flux-1-schnell (cloudflare, fallback)"))
-            return primary_down and not fallback_down
+            return bool(kv_get(f"illustration_health_alerted_{label}"))
         except Exception:
             return False
 
+    def _try_klein(prompt, img_seed):
+        """The main model. Bytes, None on a refusal or a blank frame, raises on transport."""
+        full = f"{_BLANK}{_place_clause(place)}{prompt} {ground}"
+        try:
+            data = call_with_retry(lambda: klein_image(full, gen_w, gen_h, img_seed),
+                                   what=f"FLUX.2 klein seed={img_seed}", tries=2, backoff=5)
+        except Refused:
+            return None
+        return None if _is_blank(data) else data
+
+    def _models():
+        """The models to try for one beat, best first.
+
+        One flagged as down is skipped while another is not, so a dead endpoint costs
+        no waiting. When every one is flagged they are all still tried: a flag can be
+        hours old, and the alternative is no picture (reels #97-#100, 2026-09-08)."""
+        found = ([(KLEIN_LABEL, _try_klein), (SCHNELL_LABEL, _try_cloudflare)] if cloudflare else []) \
+            + ([(NVIDIA_LABEL, _try)] if key else [])
+        return [m for m in found if not _flagged(m[0])] or found
+
     def _try_cloudflare(prompt, img_seed):
-        """Secondary provider, only reached when the NVIDIA transport itself failed
-        (see the `except` below) — same model family, independent infra. Cloudflare's
+        """Second model, only reached when klein failed to transport. Cloudflare's
         flux-1-schnell takes no width/height (fixed native size); `draw_illustrated_frame`
         already resizes whatever it gets to 1080x1920, same as it does for FLUX.1-dev's
         768x1344, so this costs a slightly different crop, not a broken frame.
 
-        Returns None (not raise) on any failure — this is already the fallback path,
-        so its own failure should read as "no secondary either", not blow up the beat
-        loop with a second traceback.
+        Raises on a transport failure, so the beat moves on to the next model.
         """
-        if not (CF_ACCOUNT_ID and CF_API_TOKEN):
-            return None
 
         def _once():
             full = f"{_BLANK}{_place_clause(place)}{prompt} {ground}"
@@ -511,7 +566,7 @@ def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
             # docs, which claim seed is supported). No seed control on this
             # provider means retries against it can't target a different
             # image the way NVIDIA's seed bump does; accepted, since this is
-            # already the fallback of a fallback.
+            # only the fallback.
             r = requests.post(
                 CF_FLUX_URL.format(account=CF_ACCOUNT_ID),
                 headers={"Authorization": f"Bearer {CF_API_TOKEN}"},
@@ -521,15 +576,9 @@ def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
             r.raise_for_status()
             return r.json()
 
-        try:
-            # Cloudflare's own free tier has the same cold-start/overload shape the
-            # NVIDIA retry was written for, but this is the fallback of a fallback —
-            # a tight bound keeps a doubly-down day from doubling the render time.
-            body = call_with_retry(_once, what=f"Cloudflare FLUX seed={img_seed}",
-                                   tries=2, backoff=5)
-        except Exception as e:
-            log.warning("Cloudflare fallback also failed: %s", e)
-            return None
+        # A tight bound keeps a doubly-down day from doubling the render time.
+        body = call_with_retry(_once, what=f"Cloudflare FLUX seed={img_seed}",
+                               tries=2, backoff=5)
         # REST API wraps the binding's `{image}` shape in `{"result": {...}}`.
         b64 = (body.get("result") or {}).get("image") or body.get("image")
         if not b64:
@@ -590,7 +639,7 @@ def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
                 progress(i, len(scenes))
             except Exception:
                 pass
-        data = None
+        data, models = None, _models()
         # Per-scene seed. It used to be one fixed seed for every scene, which was
         # harmless while each beat had a distinct prompt — but sub-shots of one beat
         # deliberately reuse a near-identical prompt, and a shared seed would render
@@ -604,38 +653,22 @@ def generate_beat_images(scenes, out_dir, *, seed=7, progress=None, place=None,
         # first-attempt output changes.
         for rung, prompt in enumerate(prompt_ladder(scene)):
             img_seed = seed + i + RUNG_SEED_STRIDE * rung
-            try:
-                # Skip the primary entirely while the health check has it flagged
-                # broken (2026-09-08). illustration_health.py already pings both
-                # providers and raises exactly this flag, clearing it on recovery —
-                # but nothing read it, so a known-dead FLUX was still asked first on
-                # every beat: 3 attempts x 180s timeout = ~9 minutes burnt per beat
-                # before falling back. Measured on run #186 that morning, a 6-beat
-                # reel took ~70 minutes to render, essentially all of it waiting on
-                # an endpoint already known to be down. Raising the same exception
-                # the transport failure raises keeps the fallback path below
-                # identical — this only skips the waiting.
-                if _primary_flagged_broken():
-                    raise RuntimeError(
-                        "flux.1-dev flagged broken by the illustration health check "
-                        "— going straight to the Cloudflare fallback")
-                data = _try(prompt, img_seed)
-            except Exception as e:
-                # Transport, not judgment — `call_with_retry` already exhausted the
-                # transient case, and a further rung is a different prompt, not a
-                # better connection. Stop asking NVIDIA — but try the independently
-                # hosted secondary once before giving up on this beat entirely (a
-                # no-op when CLOUDFLARE_* isn't configured). This is exactly the
-                # 2026-08-24..29 outage's failure shape: NVIDIA's endpoint down for
-                # days, not this one prompt refused.
-                log.warning("beat %d illustration failed: %s", i, e)
-                data = _try_cloudflare(prompt, img_seed)
-                if data is not None:
-                    log.info("beat %d: illustrated via Cloudflare fallback", i)
+            while models:
+                label, attempt = models[0]
+                try:
+                    data = attempt(prompt, img_seed)
+                    break
+                except Exception as e:
+                    # Transport, not judgment: `call_with_retry` already exhausted the
+                    # transient case. Same prompt, next model; and not back to this one
+                    # for the rest of the beat.
+                    log.warning("beat %d: %s failed: %s", i, label, e)
+                    models.pop(0)
+            if not models:
                 break
             if data is not None:
-                if rung:
-                    log.info("beat %d: illustrated at ladder rung %d", i, rung)
+                if rung or label != KLEIN_LABEL:
+                    log.info("beat %d: illustrated by %s at ladder rung %d", i, label, rung)
                 break
             log.warning("beat %d: content-filtered at ladder rung %d/%d", i, rung,
                         LADDER_RUNGS - 1)

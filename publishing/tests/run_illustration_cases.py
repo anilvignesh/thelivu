@@ -24,6 +24,7 @@ And the boundary that outranks both: none of this touches the story. The ladder
 reads the IMAGE scene and nothing else, and rewrites it only in the prompt.
 """
 import base64
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -93,6 +94,95 @@ def _run_flux(scenes, banned, tmp):
     requests.post = fake.post
     ill.os.environ["NVIDIA_API_KEY"] = "test-key-not-a-real-one"
     return generate_beat_images(scenes, tmp, place="Guatemala"), fake
+
+
+def _picture(blank=False):
+    """A small JPEG, the shape klein sends. Under MIN_IMAGE_BYTES on purpose."""
+    import io
+    img = Image.new("L", (64, 112), 0)
+    if not blank:
+        img.paste(200, (10, 10, 50, 90))
+    out = io.BytesIO(); img.save(out, "JPEG")
+    return out.getvalue()
+
+
+class FakeHosts:
+    """klein, schnell and NVIDIA behind one requests.post. Each value is how that model answers."""
+
+    def __init__(self, klein="ok", schnell="ok", nvidia="ok"):
+        self.how = {"klein": klein, "schnell": schnell, "nvidia": nvidia}
+        self.calls = []
+
+    def post(self, url, **kw):
+        import requests
+        name = "klein" if "klein" in url else "schnell" if "schnell" in url else "nvidia"
+        self.calls.append((name, kw))
+        how = self.how[name]
+        if callable(how):
+            how = how(kw)
+        r = requests.Response()
+        r.status_code = {"down": 500, "flagged": 400, "bad": 400}.get(how, 200)
+        blob = _picture(how == "blank") if name == "klein" else b"\x00" * 120_000
+        b64 = base64.b64encode(blob).decode()
+        body = ({"errors": [{"message": "output has been flagged" if how == "flagged" else "bad input"}]} if r.status_code >= 400
+                else {"artifacts": [{"finishReason": "SUCCESS", "base64": b64}]} if name == "nvidia" else {"result": {"image": b64}})
+        r._content = json.dumps(body).encode()
+        return r
+
+
+def _model_cases(results, tmp):
+    import requests
+    import shared.db
+    import shared.nvidia
+    from engine.agents import illustration_health as health
+    real = (ill.CF_ACCOUNT_ID, ill.CF_API_TOKEN, shared.nvidia.call_with_retry.__kwdefaults__["sleep"], shared.db.kv_get)
+    ill.CF_ACCOUNT_ID, ill.CF_API_TOKEN = "acct", "tok"
+    shared.nvidia.call_with_retry.__kwdefaults__["sleep"] = lambda _s: None
+    flags = set()
+    shared.db.kv_get = lambda k: "1" if k in {f"illustration_health_alerted_{x}" for x in flags} else None
+
+    def run(flagged=(), size=None, **how):
+        flags.clear(); flags.update(flagged)
+        fake = FakeHosts(**how)
+        requests.post = fake.post
+        got = generate_beat_images(["a dry canal at dusk"], tmp / "m", size=size)
+        return got[0] is not None, [n for n, _ in fake.calls], fake
+
+    try:
+        ok, order, fake = run()
+        _check(results, "klein draws the picture in one call", (ok, order), (True, ["klein"]), "the main model since 2026-12-29")
+        sent = {k: v[1] for k, v in fake.calls[0][1]["files"].items()}
+        _check(results, "klein is sent form data with a true 9:16 size and a seed, and no steps",
+               (sorted(sent), sent["width"], sent["height"]), (["height", "prompt", "seed", "width"], "768", "1344"),
+               "Cloudflare documents multipart only and a fixed step count")
+        _, _, fake = run(size=ill.LANDSCAPE)
+        _check(results, "long-form gets a landscape picture", fake.calls[0][1]["files"]["width"][1], "1344", "the size is passed through")
+        ok, order, _ = run(klein="down")
+        _check(results, "a dead klein falls to schnell", (ok, order), (True, ["klein", "klein", "schnell"]), "one retry, then the backup")
+        ok, order, _ = run(klein="bad")
+        _check(results, "a bad request is not retried", (ok, order), (True, ["klein", "schnell"]), "it would fail the same way again")
+        ok, order, _ = run(klein="down", schnell="down")
+        _check(results, "NVIDIA is the last resort", (ok, order[-1]), (True, "nvidia"), "independent of Cloudflare")
+        ok, order, _ = run(klein="down", schnell="down", nvidia="down")
+        _check(results, "all three down is a missing picture, not a crash", ok, False, "make_reel decides what a missing picture means")
+        asked = []
+        ok, order, _ = run(klein=lambda kw: (asked.append(kw["files"]["prompt"][1]), "flagged" if len(asked) == 1 else "ok")[1])
+        _check(results, "a refusal re-asks klein with a softer prompt", (ok, order, asked[0] != asked[-1]), (True, ["klein"] * 2, True),
+               "a refusal is about the prompt, not the host")
+        ok, order, _ = run(klein="blank")
+        _check(results, "a black frame counts as a refusal", (ok, order), (False, ["klein"] * LADDER_RUNGS), "same as the NVIDIA filter's black frame")
+        ok, order, _ = run(flagged=[ill.KLEIN_LABEL], klein="down")
+        _check(results, "a klein flagged as down is skipped", (ok, order), (True, ["schnell"]), "no waiting on a known-dead model")
+        ok, order, _ = run(flagged=[ill.KLEIN_LABEL, ill.SCHNELL_LABEL, ill.NVIDIA_LABEL])
+        _check(results, "all flagged: they are still tried", (ok, order), (True, ["klein"]), "a flag can be hours old")
+        run()
+        _check(results, "the health check passes a working klein", health._ping_klein()[0], True, "it calls the reels' own function")
+        run(klein="bad")
+        _check(results, "and fails a broken one", health._ping_klein()[0], False, "a rejected request shape must be seen")
+    finally:
+        ill.CF_ACCOUNT_ID, ill.CF_API_TOKEN = real[0], real[1]
+        shared.nvidia.call_with_retry.__kwdefaults__["sleep"] = real[2]
+        shared.db.kv_get = real[3]
 
 
 def _check(results, name, got, want, why):
@@ -239,6 +329,10 @@ def main():
         _check(results, "it is deterministic per beat",
                Path(card).read_bytes() == Path(again).read_bytes(), True,
                "the same beat gets the same field on every rebuild")
+
+        # ---- 9. klein first, schnell behind it, NVIDIA last --------------------
+        print("\nmodel order (fake Cloudflare and NVIDIA):")
+        _model_cases(results, tmp)
 
     requests.post = real_post
     bad = results.count(False)

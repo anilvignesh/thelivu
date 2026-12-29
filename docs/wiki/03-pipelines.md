@@ -9,9 +9,9 @@ feeds + tips + channels -> lead_queue -> newsworthiness gate -> investigate -> v
 ```
 
 - **Leads**: 52 sources in `engine/sources.yaml`: 16 active, 34 candidates nobody has reviewed, 2 inactive (The Hindu National and Kerala, India Today, Business Standard, Medianama, TNM, Alt News, The Ken, OCCRP and others), polled by the news cycle into `lead_queue` / `seen_items`.
-- **The spine** is one skill per stage (`engine/skills/<stage>/SKILL.md`), run through `skill_runner.py`. The verifier is the trust gate; a KILL or HOLD stops the story.
+- **The spine** is one skill per stage (`engine/skills/<stage>/SKILL.md`), run through `skill_runner.py`. The verifier is the trust gate; a KILL or HOLD stops the story. Research added at the reviewer's request goes through the verifier again. `Fix-then-publish` sends the required edits back to the writer, at most two rounds in all.
 - **Outcomes** (last 30 days, verified): 47 published, 11 sent on to reels, 9 held, 2 killed. About 2 to 9 stories published per day.
-- **Publish sweep** (`engine/distribution/sweep.py`): autopublishes what clears review, no human tap, including named-person stories (Anil's explicit decision, 2026-08-29). The guard is code.
+- **Publish sweep** (`engine/distribution/sweep.py`): autopublishes what clears review, no human tap, including named-person and legally flagged stories (Anil's explicit decision, 2026-08-29). The guard is code: `engine/distribution/gate.py`, enforced inside `publish_run`. The reviewer's verdict must be `Ready` (belief desks: `APPROVE`) and the sources must carry a working link with no placeholder or dead one; otherwise the run goes to `held` with one notice. A person's approve tap can overrule the reviewer but not a broken source link. Tests: `python -m engine.tests.run_publish_gate_cases`.
 - **Learning**: decayed, smoothed priors on source and theme (`engine/agents/learning.py`) and on posting time (`timing.py`). Advisory only; they never touch verification.
 
 ## B. Public-records desk (the digger)
@@ -38,6 +38,8 @@ story.json (approved) -> animate worker -> build piece -> voice (Chatterbox clon
 
 - Scenes are canvas drawings from `publishing/animate/lib/scenes.js` (the "dossier" look): illustration, timeline, excerpt, compare, share, figure, list, source, signoff, with burned-in word-timed captions.
 - Every figure, date and excerpt is checked against the cited passages before anything renders; a claim-verifier reads every spoken line.
+- Then an independent checker on another provider (Gemini) reads the script and must quote the cited passage for each statement (`publishing/animate/factcheck.py`). If it cannot run, the reel is `held`.
+- After rendering, `publishing/animate/quality.py` stops a reel for broken sound (loudness, clipping, silent or uneven lines, music over the voice) or pacing (over 5 s with nothing new on screen, too fast, too slow, not 35 to 90 s).
 - The **old reel pipeline** (`publishing/reel*.py`, `make_reel.py`, `reel_worker.py`) still runs on the VM for runs the new one does not cover. Decision pending (see roadmap).
 - 169 reels in the table: 96 posted, 32 `ready`, the rest killed or superseded. 9 of the `ready` rows are animate reels waiting for the next slot; 23 are older than a week and will never post (see audit).
 

@@ -269,6 +269,31 @@ function editModal(title, initial, { mono = true, rows = 14, hint = '' } = {}) {
   });
 }
 
+/* Resolves to { note, text } — text is null when the story itself was not edited. */
+function correctionModal(rid, draft) {
+  return new Promise(resolve => {
+    const box = el(`<div><h3>Correct story #${rid}</h3>
+      <p class="muted small">The note is public: it goes at the top of the story and in the corrections log, dated today. State it as fact, such as "We reported X. The record shows Y."</p>
+      <label class="f">What changed (public)</label>
+      <textarea data-x="note" rows="3"></textarea>
+      <label class="f">Story text: fix the error here</label>
+      <textarea data-x="text" class="mono" rows="14"></textarea>
+      <div class="modal-actions">
+        <button class="btn" data-x="no">Cancel</button>
+        <button class="btn primary" data-x="yes">Continue</button>
+      </div></div>`);
+    const note = box.querySelector('[data-x=note]'), text = box.querySelector('[data-x=text]');
+    text.value = draft || '';
+    const initial = text.value;   // the browser normalises line endings, so compare with this, not `draft`
+    const close = openModal(box);
+    box.querySelector('[data-x=no]').onclick = () => { close(); resolve(null); };
+    box.querySelector('[data-x=yes]').onclick = () => {
+      if (!note.value.trim()) return toast('Say what changed. Readers see this note.', 'err');
+      close(); resolve({ note: note.value.trim(), text: text.value === initial ? null : text.value });
+    };
+  });
+}
+
 /* ── Job watcher — polls /api/jobs/<id>, shows live progress ─────────────
    The modal is a convenience, not the record: the job lives server-side and
    Activity shows it whether or not this modal (or this tab) still exists. So
@@ -771,6 +796,8 @@ window.openRun = async function (rid) {
     <div class="muted small">${fdate(run.created_at)} · ${esc(run.source || '')} · trust gate: ${esc(run.trust_gate || '—')}
       ${d.article_url ? ` · <a href="${esc(d.article_url)}" target="_blank">article page ↗</a>` : ''}</div>
     <div class="actions" data-x="actions"></div>
+    ${(d.corrections || []).length ? `<div class="eyebrow">Corrections (public)</div>` + d.corrections.map(c =>
+      `<div class="small">${fdate(c.corrected_at)} · ${esc(c.note)}</div>`).join('') : ''}
     <details open><summary>Draft</summary><div><div class="reader">${md(run.draft_text)}</div></div></details>
     <details><summary>Verification report</summary><div><pre class="raw">${esc(run.verification_report || '—')}</pre></div></details>
     <details><summary>Review notes</summary><div><pre class="raw">${esc(run.review_text || '—')}</pre></div></details>
@@ -836,6 +863,17 @@ window.openRun = async function (rid) {
     });
   }
   if (run.status === 'published') {
+    addBtn(actions, '✎ Correct…', '', async () => {
+      const c = await correctionModal(rid, run.draft_text);
+      if (!c) return;
+      if (!await confirmModal('Publish this correction?',
+        `${esc(c.note)}<br><br>${c.text === null ? '<b>The story text is unchanged; only the note is added.</b>' : 'The story text will be replaced with your edit.'}
+         This goes live at once and stays in the public log. The Telegram post, reel and carousel are not changed.`,
+        { label: 'Publish correction' })) return;
+      await api(`/runs/${rid}/corrections`, { method: 'POST',
+        body: { note: c.note, draft_text: c.text, base_text: run.draft_text } });
+      toast('Correction published.', 'ok'); refresh();
+    });
     addBtn(actions, '🖼 Make carousel', '', async () => {
       const r = await api('/carousels', { method: 'POST', body: { run_id: rid } });
       toast(r.note, 'ok', 9000);
