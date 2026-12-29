@@ -38,6 +38,8 @@ story.json (approved) -> animate worker -> build piece -> voice (Chatterbox clon
 
 - Scenes are canvas drawings from `publishing/animate/lib/scenes.js` (the "dossier" look): illustration, timeline, excerpt, compare, share, figure, list, source, signoff, with burned-in word-timed captions.
 - Every figure, date and excerpt is checked against the cited passages before anything renders; a claim-verifier reads every spoken line.
+- Then an independent checker on another provider (Gemini) reads the script and must quote the cited passage for each statement (`publishing/animate/factcheck.py`). If it cannot run, the reel is `held`.
+- After rendering, `publishing/animate/quality.py` stops a reel for broken sound (loudness, clipping, silent or uneven lines, music over the voice) or pacing (over 5 s with nothing new on screen, too fast, too slow, not 35 to 90 s).
 - The **old reel pipeline** (`publishing/reel*.py`, `make_reel.py`, `reel_worker.py`) still runs on the VM for runs the new one does not cover. Decision pending (see roadmap).
 - 169 reels in the table: 96 posted, 32 `ready`, the rest killed or superseded. 9 of the `ready` rows are animate reels waiting for the next slot; 23 are older than a week and will never post (see audit).
 
