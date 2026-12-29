@@ -162,7 +162,7 @@ confidence line or the sources block is incomplete and will be flagged before th
 human ever sees it — do not omit them.
 
 **At the top** — a one-line standfirst (what this piece is and that it argues a view):
-> *From Thelivu — explanatory journalism on the side of ordinary people. It argues a view and tells you when it's doing so. Facts are sourced and confirmed; the opinion is mine and is flagged. Drafted with AI assistance, reviewed by a human editor.*
+> *From Thelivu — explanatory journalism on the side of ordinary people. It argues a view and tells you when it's doing so. Facts are sourced and confirmed; the opinion is mine and is flagged. Drafted with AI assistance.*
 
 **Confidence label** — REQUIRED, exactly this form, one line in the sources footer:
 > *Confidence: [Confirmed / Developing / Contested] — [one-sentence explanation of the weakest load-bearing claim.]*
@@ -171,7 +171,10 @@ human ever sees it — do not omit them.
 every load-bearing claim, give the specific source it rests on (with its URL when
 the dossier provides one — the charter promises readers can follow what a piece
 rests on). Do not invent URLs; use those carried in the dossier/verification.
-> *Sources: [named sources, each with what it provided and a link where available, partisanship noted if relevant]. Drafted with AI assistance, reviewed by a human editor before publishing. Spotted an error? We correct openly — [contact].*
+Write each address out in full, starting `https://`. A piece whose sources carry no
+link, a dead link, or stand-in text such as "[link]" or "URL in dossier" is not
+published. Do not say who reviewed the piece: the publishing code adds that.
+> *Sources: [named sources, each with what it provided and a link where available, partisanship noted if relevant]. Drafted with AI assistance. Spotted an error? We correct openly — [contact].*
 
 ---
 

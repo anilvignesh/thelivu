@@ -1479,7 +1479,7 @@ async def _handle_approve(query, run_id, run):
     # the article page + slug + teaser + bio link + linked carousel, with the
     # plain-text fallback baked in.
     from publishing.publish import publish_run
-    res = publish_run(run_id)
+    res = publish_run(run_id, approved_by_human=True)
     if not res.get("ok"):
         # The run is still pending_human (publish failed before marking published),
         # so a retry re-runs the same approve path.

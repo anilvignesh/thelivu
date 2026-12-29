@@ -38,7 +38,7 @@ ML_SANS_BOLD = "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Bold.ttf"
 ML_SANS = "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Regular.ttf"
 
 DESCRIPTOR = ("Fact-checked stories.",
-              "Every claim verified, every piece human-reviewed.")
+              "Every claim checked against its sources.")
 HANDLE = "@thelivu.reports"
 
 # The sign-off is SILENT — see engine/BRAND.md. This is how long the card holds.

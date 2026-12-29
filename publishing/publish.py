@@ -12,8 +12,9 @@ one implementation both call, so they can never drift again (see docs/HANDOFF.md
 If the article-page path fails, it falls back to a chunked plain-text post so an
 approval never hard-fails. It does NOT run an LLM over the approved draft.
 
-It never decides *whether* to publish — the human gate (the approve tap/click) is
-the caller's job. This just executes an approved publish.
+Whether a run MAY go out is decided by engine/distribution/gate.py and enforced here, so
+no caller can skip it. A caller acting on a person's tap says so with
+`approved_by_human=True`; that overrules the reviewer but not broken source links.
 """
 
 import time
@@ -77,11 +78,12 @@ def _post_plain(prepared_text):
     return ids
 
 
-def publish_run(run_id):
-    """Publish an already-approved run. Returns a result dict:
-       {ok, how, msg_ids, article_url, slug, error}. Never raises for the normal
+def publish_run(run_id, approved_by_human=False):
+    """Publish a run if the gate allows it. Returns a result dict:
+       {ok, how, msg_ids, article_url, slug, error}, plus {blocked, retry} when the
+       gate refuses. Never raises for the normal
        failure modes — a publish is best-effort with a plain-text fallback."""
-    from publishing.parser import prepare_for_publish, parse_article
+    from publishing.parser import prepare_for_publish, parse_article, state_review
     from publishing.articlepage import make_slug
     from publishing.telegram import build_teaser
 
@@ -92,6 +94,18 @@ def publish_run(run_id):
     if not draft:
         return {"ok": False, "error": f"run #{run_id} has no draft text"}
 
+    if approved_by_human and run.get("status") == "published":
+        return {"ok": False, "error": f"run #{run_id} is already published"}
+    from engine.distribution.gate import publish_blockers
+    blocked, retry = publish_blockers(run, approved_by_human)
+    if blocked:
+        log.warning("Not publishing run #%s: %s", run_id, "; ".join(blocked))
+        return {"ok": False, "blocked": blocked, "retry": retry,
+                "error": "not published: " + "; ".join(blocked)}
+
+    # Stored, not only rendered: the article page is built from draft_text on every request.
+    draft = state_review(draft, approved_by_human)
+    update_run(run_id, draft_text=draft)
     prepared = prepare_for_publish(draft, CONTACT_HANDLE)
     how, article_url, slug = "teaser", "", None
 

@@ -28,16 +28,31 @@ import requests
 
 _UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
        "Chrome/124.0 Safari/537.36")
-_URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+_URL_RE = re.compile(r"https?://[^\s<>\"'\]|]+")
 
 LIVE, BLOCKED, DEAD, UNKNOWN = "live", "blocked", "dead", "unknown"
+
+
+def _trim(raw):
+    """Cut at the first ')' that closes nothing in the URL, then drop trailing punctuation.
+    Keeps the bracket in /wiki/Emergency_(India), which otherwise reads as a 404."""
+    depth = 0
+    for i, ch in enumerate(raw):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                raw = raw[:i]
+                break
+    return raw.rstrip(".,;:]}”\"'*`")
 
 
 def extract_urls(text):
     """Every distinct URL in the text, in order, with trailing punctuation trimmed."""
     seen, out = set(), []
     for raw in _URL_RE.findall(text or ""):
-        u = raw.rstrip(".,;:)]}”\"'")
+        u = _trim(raw)
         if u not in seen:
             seen.add(u)
             out.append(u)
