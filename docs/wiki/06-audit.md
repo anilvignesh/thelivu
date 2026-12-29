@@ -52,7 +52,7 @@ Ranked by risk.
 9. **God modules.** `shared/db.py` 4,678 lines, `orchestrator.py` 2,863, `run.py` a 900-line tick. They work; they are the main source of change risk.
 10. **Docs drift.** `PROJECT-STATUS.md` says its lower half is stale by about 90 commits; `engine/START-HERE.md` and `README.md` disagree with each other on the human gate.
     This wiki is the replacement; the older files need a "superseded by docs/wiki" header.
-11. **Railway config-as-code is deprecated** (`railway.toml`), works until 2026-12-01. `ops/railway/railway.ts.proposed` exists.
+11. **Railway config-as-code is deprecated** (`railway.toml`), read until 2027-01-01 (Railway moved the date from 2026-12-01). Replacement: `.railway/railway.ts`, steps in `ops/railway/README.md`.
 12. **Content-quality items carried over**: ~64 unread corpus documents; Aizawl, Nagaland and Tripura re-reads; SEBI and Lok Sabha HTML decision; `IG_API_VERSION` bump.
 13. **Small**: stray untracked files on the reel VM (`reel-worker.env.bak.*` holds secrets, `media/`); 3 GB of animate pieces and growing (disk 48%).
 
