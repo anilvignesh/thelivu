@@ -13,11 +13,12 @@ Selection follows the charter (impact x under-coverage), applied mechanically to
     search can veto a pick.
 Hard topic exclusions in CHARTER section 3 cannot match a state audit report, so none is needed here.
 
-Authoring (the writing model, CLAUDE_MODEL) then three proofs. Any failure rejects the document and nothing is written as approved:
+Authoring (the writing model, CLAUDE_MODEL) then four proofs. Any failure rejects the document and nothing is written as approved:
   1. build_piece's grounding gate: every declared figure/date is in the cited findings, every excerpt is copied from the DB.
   2. A second model pass reads each spoken line against the cited excerpts and lists any claim they do not support.
   3. Shape: spoken words and pace fit the reel, no bare acronyms in speech, a derived figure is labelled derived.
-Passing all three sets "approved": true. The reel is still stored `held` for the Telegram Post tap (worker.py).
+  4. An independent check by another provider, which must quote its evidence (factcheck.py). If it cannot run, the reel is held.
+Passing them sets "approved": true. worker.py decides whether the reel posts itself or is held.
 
 Stories are written to ANIMATE_STORIES (default ~/animate-stories), outside the repo, and the worker reads both places.
 """
@@ -29,6 +30,8 @@ import os
 import re
 import sys
 from pathlib import Path
+
+from publishing.animate import factcheck
 
 log = logging.getLogger("animate_auto")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [animate_auto] %(message)s")
@@ -350,6 +353,8 @@ def attempt(sha, title, src, dry=False):
             problems += [f"unsupported: {u}" for u in verify_claims(story, rows, f"{title} ({src})")]
         except Exception as e:                                   # noqa: BLE001
             problems.append(f"verifier could not run: {type(e).__name__}: {e}")
+        if not problems:                                         # another provider reads it last, once the cheaper checks are clean
+            problems += [f"unsupported: {u}" for u in factcheck.gate(story, rows, known=f"{title} ({src})")]
         if not problems:
             return story
         feedback, prev = "; ".join(problems)[:1600], story
