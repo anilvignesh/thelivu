@@ -87,7 +87,7 @@ def approve(request, data):
     def do_publish(progress):
         progress(0.1, f"Publishing run #{rid}…")
         from publishing.publish import publish_run
-        res = publish_run(rid)
+        res = publish_run(rid, approved_by_human=True)
         if res.get("ok"):
             extra = f"article page /a/{res['slug']}" if res.get("slug") else "plain-text post"
             progress(1.0, f"Published ({res['how']}, {extra})")

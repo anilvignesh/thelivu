@@ -9,7 +9,7 @@ both the method (the receipts) and the goal (understanding).
 and cut.
 
 **Descriptor** (the line the brand leads with on-surface): *"Fact-checked stories.
-Every claim verified, every piece human-reviewed."*
+Every claim checked against its sources."*
 
 **About blurb** (also the public statement of stance):
 > Thelivu is explanatory journalism. We take important but under-reported stories —
@@ -21,9 +21,11 @@ Every claim verified, every piece human-reviewed."*
 much of the audience is — but never Kerala-limited. This is a sourcing emphasis, not
 a public frame: we don't brand as "Kerala-first." See PROJECT-STATUS, 2026-07-16.)*
 
-**Standing footer** (on every published piece — keep verbatim):
-> Sources above. Drafted with AI assistance, reviewed by a human editor before
-> publishing. Spotted an error? We correct openly — [contact].
+**Standing footer** (on every published piece). The publishing code fills in who checked
+it (`publishing/parser.py`, `state_review`): *"approved by a human editor before
+publishing"* only when a person tapped approve, otherwise *"checked by automated editorial
+review before publishing, not by a human editor"*. Never write either by hand.
+> Sources above. Drafted with AI assistance, [who checked it]. Spotted an error? We correct openly — [contact].
 
 **Handles to secure (check availability before announcing):**
 `@thelivu` on Telegram (bot + channel), and the YouTube/Instagram handles if you
@@ -149,8 +151,8 @@ Malayalam glyphs, and the system font that does
 `thelivu.reports · sources in bio`.
 
 **The sign-off card** closes every reel: ink ground, the logo mark, and the
-**descriptor** — *"Fact-checked stories. Every claim verified, every piece
-human-reviewed."* Not the tagline.
+**descriptor** — *"Fact-checked stories. Every claim checked
+against its sources."* Not the tagline.
 
 **The sign-off is SILENT.** The story plays in Anil's cloned voice, then the card
 holds ~3s with no speech. Two things were tried and rejected: the cloned TTS
