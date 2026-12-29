@@ -161,6 +161,8 @@ def attempt(run_id):
             problems.append(f"{type(e).__name__}: {e}")
         try:
             problems += [f"unsupported: {u}" for u in auto.verify_claims(story, rows, header)]
+        except auto.ModelDown:
+            raise
         except Exception as e:                                   # noqa: BLE001
             problems.append(f"verifier could not run: {type(e).__name__}: {e}")
         if not problems:                                         # another provider reads it last, once the cheaper checks are clean
@@ -179,18 +181,24 @@ def run(dry=False, max_stories=1):
     today = date.today().isoformat()
     if not dry and _kv("animate_article_last") == today:
         log.info("already authored a story today, nothing to do"); return 0
+    found = candidates()
+    if not found:                                                # nothing was tried, so this does not use up one of today's passes
+        log.info("no stories left to try"); return 0
     if not dry:
         tries = int(_kv(f"animate_article_tries_{today}") or 0)
         if tries >= auto.MAX_PASSES_PER_DAY:
             log.info("already ran %s authoring passes today without a story, stopping for the day", tries); return 0
         _kv(f"animate_article_tries_{today}", str(tries + 1))
     made = 0
-    for run_id in candidates():
+    for run_id in found:
         if made >= max_stories:
             break
         log.info("article candidate run %s", run_id)
         try:
             story = attempt(run_id)
+        except auto.ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
+            log.error("stopping this pass, the writing model is unavailable: %s", e)
+            break
         except Exception as e:                                   # noqa: BLE001
             _kv(f"animate_run_{run_id}", f"rejected:{_tries(_kv(f'animate_run_{run_id}') or 'rejected:0') + 1}: {str(e)[:200]}")
             log.warning("rejected run %s: %s", run_id, e)
