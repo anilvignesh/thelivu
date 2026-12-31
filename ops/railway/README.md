@@ -21,8 +21,13 @@ Running services keep running. The next deploy uses what is saved on each servic
 
 ## Steps
 
-Use an up-to-date Railway CLI, logged in and linked to `brave-determination`, on a checkout of `main`. Pick a quiet
-moment: Railway's docs do not say whether `apply` redeploys, so assume it restarts both services.
+**Order after the cutoff: apply first, merge second.** `apply` works from any checkout that has `.railway/railway.ts`, so
+run it from the PR branch before merging. Every push to `main`, and every variable change, deploys both services; one
+that lands after the cutoff and before `apply` uses whatever is saved on the services. The leftover `railway.toml` is
+ignored after the cutoff and does not block `plan`.
+
+Use an up-to-date Railway CLI, logged in and linked to `brave-determination`. Pick a quiet moment: Railway's docs do not
+say whether `apply` redeploys, but a report on its SDK says it does, so expect both services to restart.
 
 1. In the repo root: `npm install --no-save railway@3.26.0` (do not commit a root `package.json`; the builder could
    then treat this as a Node app)
@@ -33,5 +38,11 @@ moment: Railway's docs do not say whether `apply` redeploys, so assume it restar
 4. Check that the next deploy of each service shows Nixpacks, `python run.py` and restart Always, that
    https://thelivu.up.railway.app loads, and that the Telegram bot answers.
 5. Only then delete `railway.toml` in its own commit.
+
+## Without the laptop
+
+In the Railway dashboard, open each service's Settings and set start command `python run.py`, restart policy Always, and
+builder Nixpacks if it is offered (it may not be; Railpack is the default). Fields that come from `railway.toml` may be
+locked until the cutoff. Then press Deploy. Not tested.
 
 Do not run `railway config init`: it writes a generic template that would add a service called `web`.
