@@ -148,6 +148,10 @@ Rules, all enforced by code after you write:
 """
 
 
+class ModelDown(Exception):
+    """The writing model could not be reached or refused the call (no credit, rate limit, outage, bad request). Says nothing about the story."""
+
+
 def _client():
     import anthropic
     return anthropic.Anthropic()
@@ -166,9 +170,13 @@ def _ask(system, user, max_tokens=4000):
     400), so this asks for low effort instead, which Sonnet 5.5 accepts too.
     """
     from shared.config import CLAUDE_MODEL as MODEL
-    r = _client().messages.create(model=MODEL, max_tokens=max_tokens + _THINKING_ROOM, system=system,
-                                  output_config={"effort": "low"},
-                                  messages=[{"role": "user", "content": user}])
+    import anthropic
+    try:
+        r = _client().messages.create(model=MODEL, max_tokens=max_tokens + _THINKING_ROOM, system=system,
+                                      output_config={"effort": "low"},
+                                      messages=[{"role": "user", "content": user}])
+    except anthropic.APIError as e:
+        raise ModelDown(f"{type(e).__name__}: {str(e)[:200]}") from e
     return "".join(b.text for b in r.content if b.type == "text")
 
 
@@ -362,6 +370,8 @@ def attempt(sha, title, src, dry=False):
             problems.append(f"{type(e).__name__}: {e}")
         try:                                                     # all checks every time, so one retry can fix every class of problem
             problems += [f"unsupported: {u}" for u in verify_claims(story, rows, f"{title} ({src})")]
+        except ModelDown:
+            raise
         except Exception as e:                                   # noqa: BLE001
             problems.append(f"verifier could not run: {type(e).__name__}: {e}")
         if not problems:                                         # another provider reads it last, once the cheaper checks are clean
@@ -378,18 +388,24 @@ def run(dry=False, max_stories=1):
     today = date.today().isoformat()
     if not dry and _kv("animate_auto_last") == today:
         log.info("already authored a story today, nothing to do"); return 0
+    found = candidates()
+    if not found:                                                # nothing was tried, so this does not use up one of today's passes
+        log.info("no stories left to try"); return 0
     if not dry:
         tries = int(_kv(f"animate_auto_tries_{today}") or 0)
         if tries >= MAX_PASSES_PER_DAY:
             log.info("already ran %s authoring passes today without a story, stopping for the day", tries); return 0
         _kv(f"animate_auto_tries_{today}", str(tries + 1))
     made = 0
-    for _, score, sha, title, src in candidates():
+    for _, score, sha, title, src in found:
         if made >= max_stories:
             break
         log.info("candidate %s (%s) score %.2f", title[:60], src, score)
         try:
             story = attempt(sha, title, src)
+        except ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
+            log.error("stopping this pass, the writing model is unavailable: %s", e)
+            break
         except Exception as e:                                   # noqa: BLE001
             _kv(f"animate_doc_{sha}", f"rejected:{_tries(_kv(f'animate_doc_{sha}') or 'rejected:0') + 1}: {str(e)[:200]}")
             log.warning("rejected %s: %s", title[:60], e)
