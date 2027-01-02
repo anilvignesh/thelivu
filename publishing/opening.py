@@ -4,7 +4,7 @@ A first-time visitor sees the name made of small lights, and one line on what Th
 a real finding and the missing ones go out. It is one screen that holds still while the page scrolls by; the lead story follows.
 
 The head script decides before anything is drawn. `opening`: the full version. `returning`: this browser has seen it, so only the two
-lines are shown and the lead story starts high on the screen. Neither (no script, or reduced motion): the same words and the finished
+lines are shown and the lead story starts high on the screen. Neither (no script, reduced motion, or a screen too short for it): the same words and the finished
 drawing, one under the other.
 
 The finding is story 601, and its words and numbers must stay true to that story (CAG Report 5 of 2026). See docs/homepage-feed.md.
@@ -18,7 +18,7 @@ HEAD = """<script>
 (function(h) {
   var seen = false; try { seen = localStorage.getItem('thelivu-opening') === 'seen'; } catch (e) {}
   if (seen) h.className += ' returning';
-  else if (!matchMedia('(prefers-reduced-motion: reduce)').matches && window.requestAnimationFrame) h.className += ' opening';
+  else if (innerHeight >= (innerWidth < 600 ? 620 : 460) && !matchMedia('(prefers-reduced-motion: reduce)').matches && window.requestAnimationFrame) h.className += ' opening';
 })(document.documentElement);
 </script>"""
 
@@ -99,7 +99,7 @@ JS = """
     var css = getComputedStyle(open.querySelector('.s1')), left = parseFloat(css.left), dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var tall = 0; open.querySelectorAll('.step').forEach(function(s) { tall = Math.max(tall, s.offsetHeight); });
-    var top = 84, room = Math.max(120, H - top - tall - H * .05 - 48), wide = W - 2 * left;
+    var top = document.querySelector('header.top').offsetHeight + 16, room = Math.max(120, H - top - tall - H * .05 - 48), wide = W - 2 * left;
     var g = document.createElement('canvas'), gx = g.getContext('2d', {willReadFrequently: true}), face = "800 200px 'Thelivu ml', 'Noto Sans Malayalam', sans-serif";
     gx.font = face; var m = gx.measureText('തെളിവ്'), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, w = m.actualBoundingBoxRight + m.actualBoundingBoxLeft;
     var k = Math.min(wide / w, room / (up + down));
@@ -164,7 +164,7 @@ JS = """
   addEventListener('scroll', function() { if (open.getBoundingClientRect().bottom > -innerHeight) wake(); }, {passive: true});
   var wasW = innerWidth, wasH = innerHeight;
   addEventListener('resize', function() {   /* a phone's address bar sliding away is not a new size */
-    if (innerWidth === wasW && Math.abs(innerHeight - wasH) < 130) return wake();
+    if (innerWidth === wasW && matchMedia('(pointer: coarse)').matches && Math.abs(innerHeight - wasH) < 130) return wake();
     wasW = innerWidth; wasH = innerHeight; start();
   });
   open.addEventListener('pointermove', function(e) { if (e.pointerType === 'mouse' && at < .13) { mx = e.clientX; my = e.clientY; wake(); } }, {passive: true});

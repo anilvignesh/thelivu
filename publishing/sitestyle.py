@@ -35,7 +35,7 @@ def title_size(title):
 
 def header(links=()):
     """The bar on every page. `links`: extra (name, url) pairs after our own."""
-    extra = "".join(f'<a href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
+    extra = "".join(f'<a class="out" href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
     return ('<header class="top"><a class="logo" href="/" aria-label="Thelivu, front page"><span class="ml" lang="ml">തെളിവ്</span>'
             f'<span class="en">Thelivu</span></a><nav><a href="/about">About</a><a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}</nav></header>')
 
@@ -98,7 +98,8 @@ BASE_CSS = """
   header.top nav, .foot nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; font-weight: 600; color: var(--mist); }
   header.top nav a, .foot nav a { padding: .6rem 0; text-decoration-color: transparent; }
   header.top nav a:hover, .foot nav a:hover { color: #FFFFFF; text-decoration-color: var(--lamp); }
-  header.top nav { gap: 0 clamp(.7rem, 3.4vw, 1.4rem); font-size: clamp(.88rem, 3.7vw, 1rem); }   /* four links on one line on a phone */
+  header.top nav { gap: 0 clamp(.7rem, 3.4vw, 1.4rem); font-size: clamp(.88rem, 3.7vw, 1rem); }
+  @media (max-width: 40rem) { header.top .out { display: none; } }   /* one line on a phone; the footer has these */
   .foot { margin-top: auto; background: var(--night); color: #FFFFFF; padding: clamp(3rem, 7vw, 6rem) var(--gutter) 2rem; }
   .foot .promise { font-weight: 800; font-size: clamp(1.9rem, 4.4vw, 3.4rem); line-height: 1; letter-spacing: -.03em; max-width: 13em;
     margin-bottom: 1.6rem; text-wrap: balance; }

@@ -49,8 +49,8 @@ The case-file direction below now applies only to carousel slides and older reel
 - One lit thing per screen. On the front page a beam of light follows the pointer, or crosses the middle of a phone, and the stories pass through it.
 - Boldness belongs to the opening of the front page (`publishing/opening.py`), which says what Thelivu is. Stories stay simple, so that they
   need no design work: a headline, one figure from that headline, the text, the sources. Chosen by the owner on 2 January 2027.
-- A story's figure is automatic (`publishing/lightart.py`). A headline naming a whole percentage from 1 to 99 gets 100 lights: that many on, or
-  that many off when the headline says they are empty, missing or unpaid. A note says which. Another telling number is set large on the front page. No number, no figure. Nothing is drawn by hand for one story.
+- A story's figure is automatic (`publishing/lightart.py`). A headline that says plainly what share of a thing is
+  there, or is not ("94% of it is empty"), gets 100 lights with the true share on, and a note. Rises, rates and unclear wording get none. Another telling number is set large on the front page. No number, no figure. Nothing is drawn by hand for one story.
 - Motion: in the opening the lights of the name gather into a real finding and the missing ones go out. On a story they come on once, from left
   to right. No fade-and-rise reveals, parallax, bounces or loops. With reduced motion everything is simply there in its final state.
 - Schibsted Grotesk: 800 for headlines, set tight; 400 to 600 for text. No serif, typewriter face or spaced capitals.

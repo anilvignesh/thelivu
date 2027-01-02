@@ -35,34 +35,35 @@ _NOT_BEFORE = re.compile(r"(?:[\w.,/–−$€£¥-]|[$€£¥−]\s*|\d\s*(?:%|
 _NOT_AFTER = re.compile(r"[\w/–]|[,.]\d|\s*(?:[-–—/]|to|or|and)\s*₹?\s?\d|[-\s]+(?:crs?|lakhs|crores|lacs?|bn|mn|trillion|thousand|hundred|k|m|b|l|tn|trn|tln|arab|hazar)\b|[-\s(]+(?:\w+[-\s]+)?(?:lakh|crore|million|billion)\b|\s*[^\x00-\u024f\u2000-\u206f]", re.IGNORECASE)
 
 
-def _figures(title):
-    """(number, unit, where it ends) for each telling figure: money, a share, a lakh or crore, or a count with a comma in it.
-    Anything doubtful is left out: no figure is better than a wrong one in giant type."""
+def key_figure(title):
+    """(number, unit) for the headline's telling figure, or None. Telling means money, a share, a lakh or crore, or a count with
+    a comma in it. The first one wins. Anything doubtful gives None: no figure is better than a wrong one in giant type."""
     title = title or ""
     for m in _NUMBER.finditer(title):
         if _NOT_BEFORE.search(title[:m.start()]) or _NOT_AFTER.match(title[m.end():]):
             continue
         unit = re.sub(r"[-\s]+", " ", m["unit"]).strip()
         if m["rs"] or m["pct"] or unit or "," in m["n"]:
-            yield ("₹" if m["rs"] else "") + m["n"] + (m["dec"] or "") + ("%" if m["pct"] else ""), unit, m.end()
+            return ("₹" if m["rs"] else "") + m["n"] + (m["dec"] or "") + ("%" if m["pct"] else ""), unit
+    return None
 
 
-def key_figure(title):
-    """(number, unit) for the headline's first telling figure, or None."""
-    return next((f[:2] for f in _figures(title)), None)
-
-
-# After a percentage, these say it is the part that is not there, so those lights are off. Either way the note says which is which.
-_ABSENT = re.compile(r"[^.;:?!]*?\b(?:empty|missing|vacant|unpaid|unspent|unused|unbuilt|untraced|gone|lost|without|no|not|never)\b", re.IGNORECASE)
+# The only wording that gets lights: a whole part of a headline that says "N% of a thing is there" or "is not there", in words we know.
+# A rise, a rate, a comparison or a word not listed here gets no lights, because lights that say the opposite are worse than none.
+_THERE = "there|paid|spent|used|built|filled|finished|completed|delivered|working|found"
+_SHARE = re.compile(rf"(?:only |just )?(?P<n>[1-9]\d?)(?P<pct>%| ?per ?cent)(?: of(?: (?!(?:is|are|was|were|not|no|never|without)\b)[\w'’-]+){{1,6}})?"
+                    rf" (?:is|are|was|were) (?:still |now )?(?:(?P<on>{_THERE})|(?:not|never) (?:{_THERE})|empty|missing|vacant|unpaid|unspent|unused|unbuilt|gone|idle)",
+                    re.IGNORECASE)
 
 
 def art_for(title):
-    """The lights for a headline that names a whole percentage from 1 to 99, else None. The first one counts."""
-    for number, _, end in _figures(title):
-        if re.fullmatch(r"[1-9]\d?%", number):
-            share, absent = int(number[:-1]), bool(_ABSENT.match(title[end:]))
-            return lamps(100, share if absent else 100 - share, 20, tall=10,
-                         note=f"{share} of the 100 lights {'is' if share == 1 else 'are'} {'off' if absent else 'on'}, for the {number} in the headline.")
+    """The lights for a headline that says what share of a thing is there, or is not; else None."""
+    for part in re.split(r"[.,;:?!](?:\s+|$)|\s+[–—]\s+", title or ""):
+        m = _SHARE.fullmatch(part.strip())
+        if m:
+            n, on = int(m["n"]), bool(m["on"])
+            return lamps(100, 100 - n if on else n, 20, tall=10,
+                         note=f"{n} of the 100 lights {'is' if n == 1 else 'are'} {'on' if on else 'off'}, for the {n}% in the headline.")
     return None
 
 

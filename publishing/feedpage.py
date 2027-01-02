@@ -382,8 +382,9 @@ def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, s
     if not items:
         return out(empty)
     hero_idx = _first_titled_index(items, contact_handle)
-    if items[hero_idx].get("id") == opening.FINDING and len(items) > hero_idx + 1:   # the opening has just told this one
-        hero_idx += 1 + _first_titled_index(items[hero_idx + 1:], contact_handle)
+    if items[hero_idx].get("id") == opening.FINDING:   # the opening has just told this one: the next with a title leads
+        others = [None if i.get("id") == opening.FINDING else _parsed(i, contact_handle) for i in items]
+        hero_idx = next((n for n, p in enumerate(others) if p and p[0].title), hero_idx)
     hero_html = _hero_html(items[hero_idx], contact_handle)
     rest = items[:hero_idx] + items[hero_idx + 1:]
     grid = [g for g in (_story_html(i, contact_handle) for i in rest) if g]

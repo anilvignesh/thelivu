@@ -1,7 +1,7 @@
 """Render the public /about page: who makes Thelivu, how a story is made, where AI is used, how mistakes are fixed.
 
-Every sentence has to stay true of the code. If articles start waiting for a person's tap (engine/distribution/sweep.py), or a story no
-longer needs a working source link (engine/distribution/gate.py), change the words here too. Vignesh agreed on 2 January 2027 to be named.
+Every sentence has to stay true of the code. If articles start waiting for a person's tap (engine/distribution/sweep.py), reels stop waiting
+for one (the live switch animate_autopost_off), or the source rules change (engine/distribution/gate.py), change the words here too. Vignesh agreed on 2 January 2027 to be named.
 """
 from publishing.sitestyle import BASE_CSS, footer, header, share_tags
 from shared.config import SLIDE_SERVER_BASE_URL
@@ -30,14 +30,14 @@ _PAGE = """<!DOCTYPE html>
 
 <h2>Who makes it</h2>
 <p>Thelivu is one person, Vignesh, working with AI.</p>
-<p>AI finds leads, reads documents, drafts stories and checks them. Some articles are published after an automated review, without a person reading them first. Each new story says at the end which kind of check it had. Vignesh approves every reel before it goes out.</p>
+<p>AI finds leads, reads documents, drafts stories and checks them. Some articles are published after an automated review, without a person reading them first. Each new story says which kind of check it had. Vignesh approves every reel before it goes out.</p>
 <p>The voice in our reels is an AI copy of Vignesh's own voice.</p>
 
 <h2>How a story is made</h2>
 <ol>
 <li><b>We start with a record or a lead.</b> A story no one has covered is a reason to look. It is never a reason to believe it.</li>
 <li><b>We check it.</b> We separate what is proven, what is alleged and what we infer, and we label each one.</li>
-<li><b>We name the sources.</b> A new story is not published without a working link to a source, so you can read it yourself.</li>
+<li><b>We name the sources.</b> A story with no sources is not published. A news story has to link to at least one, so you can read it yourself.</li>
 <li><b>We say how sure we are.</b> Each story is marked Confirmed, Developing or Contested.</li>
 </ol>
 
