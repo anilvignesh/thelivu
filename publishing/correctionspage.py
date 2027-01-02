@@ -8,7 +8,7 @@ Same look as /sources. A story that has since been pulled keeps its entry, witho
 import html
 
 from publishing.articlepage import _inline
-from publishing.sitestyle import BASE_CSS, header
+from publishing.sitestyle import BASE_CSS, footer, header, nice_date
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en"><head>
@@ -18,24 +18,22 @@ _PAGE = """<!DOCTYPE html>
 <meta name="description" content="Corrections Thelivu has made to stories published from 2 January 2027.">
 <style>
 {base_css}
-  body {{ max-width: 56rem; margin: 0 auto; padding: 1.75rem 1.25rem 3.5rem; }}
-  h1 {{ font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.05; margin-bottom: .75rem; }}
-  .lede {{ font-size: 1.15rem; line-height: 1.55; color: var(--dim); max-width: 40rem; margin-bottom: 2.5rem; }}
   ul {{ list-style: none; }}
-  li {{ border-top: 1px solid var(--line); padding: 1.1rem 0; }}
+  li {{ border-top: 2px solid var(--line); padding: 1.1rem 0; }}
   li .when {{ font-family: var(--sans); }}
-  h2 {{ font-size: 1.15rem; line-height: 1.25; margin: .2rem 0 .4rem; }}
+  main.page li h2 {{ font-family: var(--sans); font-weight: 800; font-size: 1.3rem; line-height: 1.25; margin: .2rem 0 .4rem; word-spacing: 0; }}
   h2 a {{ text-decoration: none; }}
   li p {{ line-height: 1.55; max-width: 40rem; overflow-wrap: anywhere; }}
-  li p a {{ color: var(--accent); }}
-  @media (hover: hover) and (pointer: fine) {{ h2 a:hover {{ color: var(--accent); }} }}
-  .back {{ display: inline-block; margin-top: 3rem; font: 700 .9rem var(--sans); color: var(--accent); }}
+  li p a {{ text-decoration: underline; }}
+  @media (hover: hover) and (pointer: fine) {{ h2 a:hover {{ text-decoration: underline; }} }}
 </style></head><body>
 {header}
-<h1>Corrections</h1>
-<p class="lede">For stories published from 2 January 2027, we fix errors promptly, visibly, and on the story itself, and never quietly delete them. Every correction to those stories is listed here, newest first. Spotted an error? Tell us: {contact}.</p>
+<div class="band"><h1 class="poster t-m">Corrections</h1>
+<p class="lede">For stories published from 2 January 2027, we fix errors promptly, visibly, and on the story itself, and never quietly delete them. Every correction to those stories is listed here, newest first. Spotted an error? Tell us: {contact}.</p></div>
+<main class="page">
 <ul>{entries}</ul>
-<a class="back" href="/">&larr; Latest stories</a>
+</main>
+{footer}
 </body></html>
 """
 
@@ -44,10 +42,10 @@ def _entry(c):
     title = html.escape(c["headline"] or f'Story {c["run_id"]}')
     if c["live"]:
         title = f'<a href="/a/{html.escape(c["slug"] or str(c["run_id"]), quote=True)}">{title}</a>'
-    return (f'<li><span class="when">{html.escape(str(c["corrected_at"])[:10])}</span>'
+    return (f'<li><span class="when">{html.escape(nice_date(c["corrected_at"]))}</span>'
             f'<h2>{title}</h2><p>{_inline(c["note"])}</p></li>')
 
 
 def render(corrections, contact):
-    return _PAGE.format(base_css=BASE_CSS, header=header(), contact=html.escape(contact),
+    return _PAGE.format(base_css=BASE_CSS, header=header(), footer=footer(), contact=html.escape(contact),
                         entries="".join(map(_entry, corrections)) or "<li>No corrections recorded yet.</li>")

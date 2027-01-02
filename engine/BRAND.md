@@ -38,6 +38,15 @@ label.
 
 ## Visual identity — "The Dossier"
 
+**The bold look (chosen by the owner, 2 January 2027)** covers the website, link previews, reel covers and new reels.
+The case-file direction below now applies only to carousel slides and older reels.
+
+- Flat fields, edge to edge: marigold `#FFB612`, ink `#14110B`, white `#FFFFFF`. No textures, shadows or invented documents.
+- Red `#C9231A` with diagonal `#A91910` stripes means missing, late or lost, and nothing else.
+- Headlines and giant figures: Archivo at width 62, weight 900. Other text: Archivo. Charter only for a source's own words.
+- A giant figure is always one that stands in the headline beneath it (`feedpage.key_figure`).
+- തെളിവ് (Anek Malayalam ExtraBold) is on every page, cover and preview. Code: `publishing/sitestyle.py`, `sharecard.py`, `reelcover.py`.
+
 Locked direction for the Instagram/social slide template (chosen from three
 explored directions — dossier/case-file, kayal/backwater, verdict/newsroom).
 Rationale: Thelivu means *evidence, proof* — the visual should read as "here

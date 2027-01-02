@@ -18,7 +18,7 @@ figure is fully visible with no JS at all.
 import html
 import re
 
-from publishing.sitestyle import BASE_CSS, header, share_tags, status_block
+from publishing.sitestyle import BASE_CSS, footer, header, nice_date, share_tags, status_block, title_size
 
 _SLUG_MAX = 60
 
@@ -160,65 +160,45 @@ _PAGE = """<!DOCTYPE html>
 {share}
 <style>
 {base_css}
-  body {{ max-width: 40rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; line-height: 1.65; font-size: 1.08rem; }}
-  h1 {{ font-size: clamp(1.7rem, 6vw, 2.3rem); line-height: 1.12; margin-bottom: 1.2rem; }}
-  .meta {{ margin-top: .2rem; margin-bottom: 1.1rem; }}
-  article > .meta {{ padding-bottom: 0; }}
-  h2, h3, h4 {{ margin: 2rem 0 .6rem; line-height: 1.25; }}
-  h2 {{ font-size: 1.3rem; }} h3 {{ font-size: 1.12rem; }} h4 {{ font-size: 1rem; }}
-  p {{ margin-bottom: 1.1rem; }}
-  ul {{ margin: 0 0 1.1rem 1.4rem; }}
-  li {{ margin-bottom: .4rem; }}
-  /* a quoted source: translucent panel, gold edge — the same panel the reels use for the record's own words */
-  blockquote {{
-    background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
-    padding: 1.1rem 1.2rem; margin: 1.8rem 0; font-style: normal;
-  }}
-  /* the view label on a contested-frame piece: outlined, no italics, must not read as a pull-quote */
-  aside.callout {{
-    border: 2px solid var(--alert); padding: .8rem 1rem; margin: 0 0 1.5rem;
-    font-size: .95rem; line-height: 1.5;
-  }}
-  aside.callout b {{
-    font-family: var(--sans); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--alert);
-  }}
-  /* a dated correction: same furniture as the view label, sits above the story it corrects */
-  aside.correction {{
-    border: 2px solid var(--accent); padding: .8rem 1rem; margin: 0 0 1.5rem;
-    font-size: .95rem; line-height: 1.5;
-  }}
-  aside.correction b {{
-    font-family: var(--sans); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
-  }}
+  .band .meta {{ margin-top: clamp(1.2rem, 2.5vw, 2rem); }}
+  article {{ font-size: 1.15rem; line-height: 1.6; width: 100%; max-width: 46rem; margin: 0 auto; padding: clamp(2rem, 4vw, 3.5rem) var(--gutter) 3rem; }}
+  article h2 {{ font-family: var(--poster); font-weight: 900; font-size: clamp(2.1rem, 4.6vw, 3rem); line-height: .98; word-spacing: .07em; margin: 2.8rem 0 1rem; }}
+  article h3, article h4 {{ margin: 2rem 0 .6rem; line-height: 1.25; font-size: 1.3rem; }}
+  article h4 {{ font-size: 1.15rem; }}
+  p {{ margin-bottom: 1.2rem; }}
+  .meta {{ margin-bottom: 0; }}
+  ul {{ margin: 0 0 1.2rem 1.3rem; }}
+  li {{ margin-bottom: .5rem; }}
+  /* the source's own words: the one place a serif appears */
+  blockquote {{ background: var(--ink); color: #FFFFFF; font-family: var(--serif); font-size: 1.35rem; line-height: 1.4; padding: 1.5rem 1.6rem; margin: 2rem 0; }}
+  aside.callout, aside.correction {{ border: 3px solid var(--line); padding: 1rem 1.2rem; margin: 0 0 1.8rem; font-size: 1.05rem; line-height: 1.5; }}
+  aside.correction {{ background: var(--gold); border-color: var(--gold); color: var(--ink); }}
   aside.correction p {{ margin-bottom: .6rem; }}
-  aside.correction a.log {{ font-family: var(--sans); font-size: .8rem; }}
-  .sources {{ border-top: 1px solid var(--line); margin-top: 2rem; padding-top: .2rem; font-size: .95rem; line-height: 1.5; overflow-wrap: anywhere; }}
-  .sources h2 {{ margin-top: 1rem; }}
-  .sources ul {{ list-style: none; margin: 0 0 1.1rem; }}
-  .sources li {{ padding: .6rem 0; margin: 0; border-bottom: 1px solid var(--line); }}
+  .sources {{ border-top: 3px solid var(--line); margin-top: 3rem; font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }}
+  .sources h2 {{ margin-top: 1.5rem; }}
+  .sources ul {{ list-style: none; margin: 0 0 1.5rem; }}
+  .sources li {{ padding: .85rem 0; margin: 0; border-bottom: 2px solid var(--line); }}
+  .sources a {{ font-weight: 800; }}
   .colophon {{ color: var(--dim); }}
-  hr {{ border: none; border-top: 1px solid var(--line); margin: 2rem 0; }}
-  article a {{ color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }}
-  #reading-progress {{ position: fixed; top: 0; left: 0; height: 3px; width: 0%; background: var(--accent); z-index: 10; }}
-  figure.reel-figure {{ margin: 0 auto 2rem; max-width: 22rem; }}
-  figure.reel-figure video {{ display: block; width: 100%; max-height: 78vh; aspect-ratio: 9 / 16; background: var(--line); object-fit: cover; }}
-  figure.reel-figure figcaption {{ font-family: var(--sans); font-size: .78rem; color: var(--dim); margin-top: .5rem; text-align: center; }}
-  figure.slide-figure {{ margin: 2rem 0; }}
-  figure.slide-figure img {{ display: block; width: 100%; }}
-  figure.slide-figure figcaption {{ font-family: var(--sans); font-size: .78rem; color: var(--dim); margin-top: .5rem; }}
-  footer {{ margin-top: 2.5rem; }}
-  footer a {{ font-family: var(--sans); font-size: .85rem; font-weight: 600; color: var(--accent); text-decoration: none; border-bottom: 1.5px solid var(--accent); padding-bottom: .1rem; }}
+  hr {{ border: none; border-top: 3px solid var(--line); margin: 2.5rem 0; }}
+  article a {{ text-decoration-thickness: 2px; }}
+  #reading-progress {{ position: fixed; top: 0; left: 0; height: 5px; width: 0%; background: var(--gold); z-index: 10; }}
+  figure {{ margin: 2.5rem 0; }}
+  figure img {{ display: block; width: 100%; }}
+  figcaption {{ font-size: .95rem; color: var(--dim); margin-top: .5rem; }}
+  figure.reel-figure {{ margin: 0 auto 2.5rem; max-width: 24rem; }}
+  figure.reel-figure video {{ display: block; width: 100%; max-height: 80vh; aspect-ratio: 9 / 16; background: var(--ink); object-fit: cover; }}
 </style>
 </head>
 <body>
 <div id="reading-progress"></div>
 {header}
+<div class="band"><h1 class="poster {size}">{title}</h1>
+<p class="meta">{status}</p></div>
 <article>
-<p class="meta">{status}</p>
-<h1>{title}</h1>
 {body}
 </article>
-<footer><a href="/">&larr; all Thelivu stories</a> &nbsp; <a href="/corrections">Corrections</a></footer>
+{footer}
 <script>
 (function() {{
   var bar = document.getElementById('reading-progress');
@@ -256,9 +236,7 @@ _NOT_FOUND = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thelivu</title>
 <style>
-  body { background: #E6DCC3; color: #1B1710; font-family: Georgia, serif;
-         text-align: center; padding: 4rem 1.25rem; }
-  @media (prefers-color-scheme: dark) { body { background: #17140D; color: #E9E0C8; } }
+  body { background: #FFB612; color: #14110B; font-family: Arial, sans-serif; font-weight: 700; font-size: 1.3rem; padding: 4rem 1.5rem; }
   a { color: inherit; }
 </style>
 </head>
@@ -286,7 +264,7 @@ def _corrections_html(corrections):
     if not corrections:
         return ""
     notes = "".join(
-        f'<p><b>Correction, {html.escape(str(c["corrected_at"])[:10])}</b><br>{_inline(c["note"])}</p>'
+        f'<p><b>Correction, {html.escape(nice_date(c["corrected_at"]))}</b><br>{_inline(c["note"])}</p>'
         for c in corrections)
     return f'<aside class="correction">{notes}<a class="log" href="/corrections">All corrections</a></aside>\n'
 
@@ -300,14 +278,16 @@ def render_article(article, published_at=None, slides=None, reel_id=None, correc
     date = ""
     if published_at:
         # both TIMESTAMP (postgres) and TEXT (sqlite) arrive stringifiable
-        date = str(published_at)[:10]
+        date = nice_date(published_at)
     return _PAGE.format(
         title=_inline(article.title),
         title_attr=html.escape(article.title, quote=True),
         hook_attr=html.escape(article.hook or "", quote=True),
         base_css=BASE_CSS,
         share=share_tags(base_url, f"share/{int(run_id)}.png" if run_id else "share/site.png"),
-        header=header("Article"),
+        header=header(),
+        footer=footer(),
+        size=title_size(article.title),
         status=status_block(article.confidence_label, "Published " + (date or "recently")),
         body=_corrections_html(corrections) + _reel_figure(reel_id, article.title) + _blocks_to_html(article.blocks, slides),
     )

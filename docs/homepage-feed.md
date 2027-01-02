@@ -3,6 +3,13 @@
 *Context file for this feature (per workflow). Written alongside the build;
 update it if the design changes.*
 
+## January 2027 redesign
+
+The front page is now a marigold lead (the newest story, its headline figure set giant, its reel beside it when it has one) above a
+grid of flat colour blocks. It no longer shows carousel slides, old reel stills or drawn stand-in covers, the sticky mini bar, the
+Latest rail or scroll reveals. Each block opens with the story's first sentences, not its first subheading. See "The bold look" in
+`engine/BRAND.md`. The notes below describe the earlier design where they differ.
+
 ## Requirement
 
 Anil: the homepage was "just a list" (the bio-page link list at `/`) and he

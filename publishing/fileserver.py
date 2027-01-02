@@ -161,7 +161,7 @@ def _make_handler(slides_dir):
             # no-path-traversal posture as the slide serving below.
             if name.startswith("static/"):
                 fname = name[len("static/"):]
-                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "icon.png"):
+                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "ArchivoPoster.woff2", "Thelivu-ml.woff2", "icon.png"):
                     self.send_response(404)
                     self.end_headers()
                     return
@@ -275,10 +275,21 @@ def _make_handler(slides_dir):
                     self.send_response(404); self.end_headers(); return
                 self._serve_bytes(data, "video/mp4")
                 return
-            m = re.match(r"^reel/(\d+)\.jpg$", name)
+            m = re.match(r"^reel/(\d{1,9})(-cover)?\.jpg$", name)
             if m:
-                from shared.db import get_reel_poster
-                data = get_reel_poster(int(m.group(1)))
+                rid = int(m.group(1))
+                try:
+                    from shared.db import get_reel, get_reel_poster
+                    if not m.group(2):
+                        data = get_reel_poster(rid)
+                    elif (get_reel(rid) or {}).get("status") in ("posting", "posted"):   # a cover prints the headline: public only once the post is
+                        from publishing.reelcover import cover_for_reel
+                        data = cover_for_reel(rid)
+                    else:
+                        data = None
+                except Exception as e:
+                    log.error("Reel still failed for %r: %s", name, e)
+                    self.send_response(500); self.end_headers(); return
                 if data is None:
                     self.send_response(404); self.end_headers(); return
                 self.send_response(200)
