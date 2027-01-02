@@ -99,6 +99,10 @@ def provider():
 
 # ── reading ──────────────────────────────────────────────────────────────────
 
+class NoAddress(RuntimeError):
+    """The name lookup failed here. Another fetcher may still reach the site."""
+
+
 def refuse_private(url):
     """A page can contain any link. Only public web addresses may be opened."""
     u = urlsplit(url)
@@ -106,8 +110,9 @@ def refuse_private(url):
         raise ValueError(f"not a web address: {url}")
     try:
         addresses = {i[4][0] for i in socket.getaddrinfo(u.hostname, u.port or 443)}
-    except socket.gaierror:
-        raise ValueError(f"no such site: {u.hostname}") from None
+    except socket.gaierror as e:
+        gone = e.errno == socket.EAI_NONAME
+        raise NoAddress(f"{'no such site' if gone else 'name lookup failed'}: {u.hostname}") from None
     if any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses):
         raise ValueError(f"not a public address: {u.hostname}")
 
@@ -325,8 +330,9 @@ class Web:
                 schema, self.spend), chunks))
         found = [p.strip() for a in answers if a for p in a["passages"] if p.strip()]
         good = list(dict.fromkeys(p for p in found if page.has(p)))
-        if all(a is None for a in answers):                 # no usable answer: fall back to plain matching
-            good = _windows(page.text, question)
+        for chunk, a in zip(chunks, answers):               # a part with no usable answer: plain matching
+            if a is None:
+                good += _windows(chunk, question)
         return good[:16], len(found) - len([p for p in found if page.has(p)])
 
 

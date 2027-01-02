@@ -148,12 +148,14 @@ def verify(client, spend, dossier=None, text="", web=None, model=MODEL, effort="
     known = {c.id: c for c in dossier.claims} if dossier else {}
     title = (dossier.close.get("one_line") or dossier.lead) if dossier else text
     rep = Report(story=title.strip().splitlines()[0].lstrip("# ")[:160])
-    rows = {}
+    rows, refused = {}, set()
     already = len(web.searches)
 
     def judge(id, statement, verdict, load_bearing, names_wrongdoing, about_document, evidence, note,  # noqa: A002
               asserted_by=""):
+        refused.add(id)
         evidence = check_evidence(store, evidence)
+        refused.discard(id)
         # The reporter's claim is judged as written and keeps its weight, so neither can be softened here.
         if id in known:
             statement = known[id].statement
@@ -169,6 +171,8 @@ def verify(client, spend, dossier=None, text="", web=None, model=MODEL, effort="
         left = [cid for cid in known if cid not in rows]
         if left:
             raise ValueError(f"not judged yet: {', '.join(left)}")
+        if refused:
+            raise ValueError(f"the last verdict was refused for: {', '.join(sorted(refused))}. Judge them again")
         if not rows:
             raise ValueError("no claim has been judged")
         rep.close = {"framing_ok": bool(framing_ok), "framing_note": framing_note, "to_fix": list(to_fix)}

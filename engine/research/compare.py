@@ -23,7 +23,7 @@ from engine.research import investigate as inv
 from engine.research import verify as ver
 from engine.research.agent import OUTAGE, STR, Spend, Stopped, arr, ask_json, enum, obj
 from engine.research.evidence import Store
-from engine.research.web import Web, refuse_private
+from engine.research.web import NoAddress, Web, refuse_private
 
 AUDITOR = "claude-opus-5-6"
 ARMS = ("gemini", "claude")
@@ -105,7 +105,9 @@ def _dead(url):
     for _ in range(6):
         try:
             refuse_private(url)
-        except ValueError as e:
+        except ValueError:
+            return False
+        except NoAddress as e:
             return "no such site" in str(e)
         try:
             r = requests.get(url, timeout=20, allow_redirects=False, stream=True, headers={"User-Agent": linkcheck._UA})

@@ -492,5 +492,37 @@ compare.run(Fake(), [story], 5, out3)
 check("half a dossier is not saved as finished", "dossier" in json.loads((out3 / "results.json").read_text())["unfinished"]["claude"], False)
 compare.gemini, compare.inv.investigate = real_gemini, real_inv
 
+bad_quote = verdict(evidence=[e(AUDIT, "The Department released ₹47.3 crore after open tenders")], id="T2")
+c = Fake(reads, [verdict(id="T1"), bad_quote, END], [END], [verdict("Unverified", [], id="T2")], [END])
+rep = ver.verify(c, Spend(5), text="Some article", web=new_web())
+check("a refused verdict cannot be dropped by finishing", ([r["id"] for r in rep.rows], rep.gate), (["T1", "T2"], "HOLD"))
+menu, foot = "\n".join(f"Menu item {i}" for i in range(200)), "\n".join(f"Footer link {i}" for i in range(80))
+para = "\n".join(" ".join(f"w{j}x{i}" for i in range(20)) for j in range(8))
+site = [f"{menu.replace('item', x)}\nHeadline {x}\nNew Delhi, Jan 2 (PTI) The minister resigned on Monday after the audit was tabled.\n{para}\n"
+        f"{foot.replace('link', x)}" for x in ("aa", "bb")]
+check("an agency credit is found between menus and footers", ev.wire(site[0]), "PTI")
+check("copied text is found between different menus", ev.same_copy(*[t.replace("(PTI)", "") for t in site]))
+check("a photo credit is not a story credit", ev.wire("Our own story text.\nA man at the site | Photo Credit: PTI"), None)
+check("Indian-script digits are numbers", ev.missing_figures("₹47 crore", ["४७ कोटी रुपये"]), [])
+c = Fake("cut off", '{"passages": []}')
+w = webmod.Web(c, ev.Store(), Spend(1))
+two = ev.Page("https://a.in/2", "The collector ordered a refund. " + "More filler. " * 12_500)
+check("a part the reader failed on is still searched", any("refund" in x for x in w._passages(two, "collector refund")[0]))
+import socket                                                    # noqa: E402
+
+real_lookup = socket.getaddrinfo
+
+
+def no_lookup(*a_, **k):
+    raise socket.gaierror(socket.EAI_AGAIN, "try again")
+
+
+socket.getaddrinfo = no_lookup
+check("a failed name lookup does not make a link dead", compare._dead("https://a.in/x"), False)
+w = webmod.Web(None, ev.Store(), Spend(1))
+w.store.add(ev.Page("https://a.in/x", "An extract held by the index.", via="search-extract"))
+check("and the stored extract is still offered", "extract of it" in w.read("https://a.in/x", "q"))
+socket.getaddrinfo = real_lookup
+
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
 raise SystemExit(bool(FAIL))

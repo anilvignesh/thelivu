@@ -148,7 +148,14 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
 
         calls = [b for b in r.content if b.type == "tool_use"]
         with ThreadPoolExecutor(max_workers=6) as pool:
-            results = list(pool.map(lambda b: _call(handlers, b), calls))
+            results = list(pool.map(lambda b: _call(handlers, b) if b.name != "finish" else None, calls))
+        # `finish` runs last, and not past a claim or verdict that was refused beside it.
+        refused = any(r_ and r_["content"].startswith("Rejected") and b.name not in ("search", "read")
+                      for b, r_ in zip(calls, results))
+        results = [r_ or (_call(handlers, b) if not refused else {
+            "type": "tool_result", "tool_use_id": b.id, "is_error": True,
+            "content": "Rejected: another call in this turn was refused. Correct it first, then finish."})
+            for b, r_ in zip(calls, results)]
         for r_ in results:
             last_in += tokens_in(r_["content"])
         content = list(results)

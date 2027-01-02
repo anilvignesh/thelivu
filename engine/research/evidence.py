@@ -34,13 +34,14 @@ _MONEY = re.compile(r"(?:[₹$€£]|\bRs\.?|\bINR|\bUSD)\s*$", re.I)
 _UNIT = re.compile(r"\s*-?\s*(?:%|(?:per ?cent|crores?|cr|lakhs?|thousand|million|billion|rupees|dollars|tonnes?|tons?|"
                    r"quintals?|kgs?|kms?|kilomet\w+|met(?:re|er)s?|litres?|acres?|hectares?|cents|mw|people|persons|"
                    r"famil\w+|farmers|workers|students|children|women|men|houses|homes|villages|cases|deaths|patients|"
-                   r"votes|voters|employees|trees|schools|posts|units)\b|കോടി|ലക്ഷം|രൂപ|करोड़|लाख|रुपये)", re.I)
+                   r"votes|voters|employees|trees|schools|posts|units)\b|കോടി|ലക്ഷം|രൂപ|करोड़|कोटी|लाख|रुपये)", re.I)
 
 
 def figures(text, years=False):
     """Numbers worth checking. Single digits and plain years are too common to mean much."""
     out = set()
-    text = unicodedata.normalize("NFKC", text or "")
+    text = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c          # ४७ is 47
+                   for c in unicodedata.normalize("NFKC", text or ""))
     for m in _NUMBER.finditer(text):
         raw = m.group()
         n = raw.replace(",", "")
@@ -150,18 +151,35 @@ _WIRES = {
 }
 
 
+def _article(text):
+    """(the article with the lines just around it, its long lines only). A fetched page also holds menus,
+    lists and footers, which are short lines. Text with no line breaks is returned as it is."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    runs = []
+    for i, ln in enumerate(lines):
+        if len(ln) >= 60:
+            if runs and i - runs[-1][-1] <= 8:
+                runs[-1].append(i)
+            else:
+                runs.append([i])
+    if not runs:
+        return text or "", text or ""
+    best = max(runs, key=lambda r: sum(len(lines[i]) for i in r))
+    return "\n".join(lines[max(0, best[0] - 10):best[-1] + 7]), "\n".join(lines[i] for i in best)
+
+
 def wire(text):
     """The agency a story was taken from, judged by its byline or credit line.
 
     Only the edges are read, and only credits count: 'the minister told news agency PTI' in a
     paper's own report does not make the report a wire story.
     """
-    t = (text or "").strip()
-    edges = t[:700] + "\n" + (t[-300:] if len(t) > 1000 else "")
+    t = _article(text)[0].strip()
+    edges = t[:1200] + "\n" + (t[-600:] if len(t) > 1800 else t[1200:])
     for name, rx in _WIRES.items():
         credit = (rf"(?:^|\n)\W*(?i:(?:by|with|source|credit|agency|published by)\b\s*:?\s*)?(?:{rx})\W*(?:\n|$)|"
                   rf"(?<!India )(?<!International )(?<!Service )(?<!Bureau )(?<!agency )\((?:{rx})\)|"
-                  rf"(?i:source|credit|agency)\s*:\s*(?:{rx})|(?i:inputs? from)\s+(?i:(?:news )?agency\s+)?(?:{rx})|"
+                  rf"(?<![Pp]hoto )(?<![Ii]mage )(?i:source|credit|agency)\s*:\s*(?:{rx})|(?i:inputs? from)\s+(?i:(?:news )?agency\s+)?(?:{rx})|"
                   rf"(?i:with)\s+(?:{rx})\s+(?i:inputs?)")
         if re.search(credit, edges):
             return name
@@ -175,7 +193,9 @@ def _shingles(text, n=8):
 
 def same_copy(a, b):
     """True when most of the shorter text also appears in the longer one."""
-    sa, sb = _shingles(a), _shingles(b)
+    sa, sb = _shingles(_article(a)[1]), _shingles(_article(b)[1])
+    if min(len(sa), len(sb)) < 20:                          # too little prose: compare everything
+        sa, sb = _shingles(a), _shingles(b)
     if min(len(sa), len(sb)) < 20:
         return False
     return len(sa & sb) / min(len(sa), len(sb)) >= 0.5
