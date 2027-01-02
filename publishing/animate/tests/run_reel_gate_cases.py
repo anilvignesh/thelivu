@@ -101,12 +101,12 @@ def real_client_case():
     from http.server import BaseHTTPRequestHandler, HTTPServer
     import shared.config
     import shared.db
-    answer = json.dumps({"results": honest(STORY)})
+    answer, finish = json.dumps({"results": honest(STORY)}), ["STOP"]
 
     class Gemini(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            body = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": answer}]}, "finishReason": "STOP"}],
+            body = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": answer}]}, "finishReason": finish[0]}],
                                "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}}).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
@@ -122,6 +122,8 @@ def real_client_case():
     try:
         s = copy.deepcopy(STORY)
         check("the real Gemini client sends the check and the script passes", fc.gate(s, ROWS, known=KNOWN) == [] and fc.hold_reason(s) is None, s.get("fact_check"))
+        finish[0] = "MAX_TOKENS"; s = copy.deepcopy(STORY)
+        check("a reply cut off at the limit holds the reel, even if it can be read", fc.gate(s, ROWS, known=KNOWN) == [] and "cut off" in (fc.hold_reason(s) or ""), s.get("fact_check"))
     finally:
         server.shutdown(); shared.config.GEMINI_API_KEY = key; shared.db.record_usage = usage
         for k, v in saved.items():
