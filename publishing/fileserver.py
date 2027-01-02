@@ -28,10 +28,11 @@ def _make_handler(slides_dir):
             # The real homepage: a scroll feed of published stories with their
             # reel/carousel media. Rendered per request from the DB, same
             # no-cache reasoning as everything else self-hosted here.
-            if name == "":
+            # Once 1.0 has launched, the stories from before it have a front page of their own at /beta.
+            if name in ("", "beta", "beta/"):
                 try:
                     from publishing.feedpage import render_feed
-                    from shared.config import CHANNEL_PUBLIC_URL, CONTACT_HANDLE, INSTAGRAM_URL, SLIDE_SERVER_BASE_URL, YOUTUBE_URL
+                    from shared.config import CHANNEL_PUBLIC_URL, CONTACT_HANDLE, INSTAGRAM_URL, LAUNCH_STORIES, SLIDE_SERVER_BASE_URL, YOUTUBE_URL, launch_cutoff
                     from shared.db import get_feed_items
                     from urllib.parse import parse_qs, urlsplit
                     try:
@@ -39,10 +40,20 @@ def _make_handler(slides_dir):
                     except ValueError:
                         pg = 1
                     size = 30
-                    rows = get_feed_items(size + 1, (pg - 1) * size)  # one extra row says whether an older page exists
+                    cutoff, era, extra = launch_cutoff(), None, {}
+                    if name and not cutoff:
+                        self.send_response(404)
+                        self.end_headers()
+                        return
+                    if name:
+                        from publishing.beta.feedpage import render_feed
+                        era = "beta"
+                    elif cutoff:
+                        era, extra = "launch", {"beta_url": "/beta"}
+                    rows = get_feed_items(size + 1, (pg - 1) * size, era, cutoff, LAUNCH_STORIES)  # one extra row says whether an older page exists
                     page = render_feed(rows[:size], CONTACT_HANDLE, CHANNEL_PUBLIC_URL, pg, len(rows) > size,
                                        socials=[(n, u) for n, u in (('Instagram', INSTAGRAM_URL), ('YouTube', YOUTUBE_URL)) if u],
-                                       base_url=SLIDE_SERVER_BASE_URL).encode("utf-8")
+                                       base_url=SLIDE_SERVER_BASE_URL, **extra).encode("utf-8")
                 except Exception as e:
                     log.error("Feed page render failed: %s", e)
                     self.send_response(500)
@@ -216,8 +227,8 @@ def _make_handler(slides_dir):
                 try:
                     from publishing.articlepage import render_article, render_not_found
                     from publishing.parser import parse_article, prepare_for_publish
-                    from shared.config import CONTACT_HANDLE, SLIDE_SERVER_BASE_URL
-                    from shared.db import get_run_by_slug, get_carousel_slides_for_run, get_playable_reel_id, get_public_corrections
+                    from shared.config import CONTACT_HANDLE, LAUNCH_STORIES, SLIDE_SERVER_BASE_URL, launch_cutoff
+                    from shared.db import get_run_by_slug, get_carousel_slides_for_run, get_playable_reel_id, get_public_corrections, is_beta_story
                     run = get_run_by_slug(name[2:])
                     if run and run.get("status") == "published" and run.get("draft_text"):
                         article = parse_article(prepare_for_publish(run["draft_text"], CONTACT_HANDLE))
@@ -232,6 +243,12 @@ def _make_handler(slides_dir):
                             # The corrected text still serves; only its note is missing, so be loud about it.
                             log.error("Corrections missing from article %r: %s", name, e)
                             corrections = None
+                        try:
+                            cutoff = launch_cutoff()
+                            if cutoff and is_beta_story(run["id"], cutoff, LAUNCH_STORIES):
+                                from publishing.beta.articlepage import render_article
+                        except Exception as e:
+                            log.error("Beta check failed for %r, showing it in the current design: %s", name, e)
                         page, code = render_article(article, run.get("updated_at"), slides, reel_id, corrections,
                                                     run_id=run["id"], base_url=SLIDE_SERVER_BASE_URL).encode("utf-8"), 200
                     else:
