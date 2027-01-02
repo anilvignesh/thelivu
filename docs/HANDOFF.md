@@ -78,7 +78,7 @@ home LAN; auto-starts on login via `~/.jarvis/thelivu-dashboard.sh` +
 `~/.config/autostart/thelivu-dashboard.desktop`. Deps are in
 `requirements-dashboard.txt` (kept out of the lean agent `requirements.txt`). It
 needs the same env as the bot (DB + Telegram + `SLIDE_SERVER_BASE_URL` +
-`CONTACT_HANDLE` + `IG_USER_ID`/`IG_ACCESS_TOKEN`) — the launcher pulls them from
+`CORRECTIONS_CONTACT` + `IG_USER_ID`/`IG_ACCESS_TOKEN`) — the launcher pulls them from
 Railway each boot. Password gate via `DASHBOARD_PASSWORD`; refuses to start without it.
 
 ## 3. The publish flow, end to end

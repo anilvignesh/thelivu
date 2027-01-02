@@ -108,6 +108,8 @@ function itemT(e, cue, k, n) {
   if (cue) { const c = Array.isArray(cue) ? { w: cue } : cue; return WD(c.line || b.say[0].id, c.w, c.n || 1, (k + 0.5) / n) - (c.lead ?? 0.15); }
   return t0 + 0.2 + k * (t1 - t0 - 0.6) / n;
 }
+// the opening scene is already drawn on frame 0: that frame is what a phone shows while the reel loads, and Instagram's default cover
+const early = (e) => (e.i === 0 ? 3 : 0);
 // the headline lines at the top of a scene
 // a faint generated picture behind a data scene (data.bg): slow push and drift, so the frame is never still and never bare.
 // It is atmosphere only. Every number, date and word is drawn on top of it, never in it.
@@ -129,7 +131,7 @@ function backdrop(e) {
   if (!img) return;
   // the picture is the scene's ground, not a watermark: near full strength, moving, with a second picture crossfading in
   // mid-beat when there is one (data.bg2), and just enough shade behind the text band and the footer to keep figures readable
-  const u = clamp((TT - e.t0) / (e.t1 - e.t0)), a = 0.95 * runS(e.t0, 0.5);
+  const u = clamp((TT - e.t0) / (e.t1 - e.t0)), a = 0.95 * runS(e.t0 - early(e), 0.5);
   ctx.save();
   const img2 = d.bg2 && ASSETS[d.bg2], x = img2 ? clamp((u - 0.42) / 0.16) : 0;
   pic(img, a * (1 - x * 0.0), u, d.motion);
@@ -148,7 +150,7 @@ function heads(e, y0 = 470, size = 66) {
   backdrop(e);
   const H_ = e.beat.head || [];
   const fit = (str, sz, bold) => { while (sz > 30 && (ctx.save(), ctx.font = `${bold ? 700 : 400} ${sz}px ${SERIF}`, ctx.measureText(str).width * 1.04 > 870 ? (ctx.restore(), true) : (ctx.restore(), false))) sz -= 2; return sz; };
-  H_.forEach((s, i) => line(s, 70, y0 + i * (size + 20), fit(s, i === 0 ? size : size - 14, i === 0), runS(e.t0 + 0.25 + i * 0.4, 0.9), i === 0 ? CREAM : DIM, { bold: i === 0, align: 'left' }));
+  H_.forEach((s, i) => line(s, 70, y0 + i * (size + 20), fit(s, i === 0 ? size : size - 14, i === 0), runS(e.t0 - early(e) + 0.25 + i * 0.4, 0.9), i === 0 ? CREAM : DIM, { bold: i === 0, align: 'left' }));
 }
 
 const SCENE = {};
@@ -158,10 +160,10 @@ SCENE.illustration = (e) => {
   const d = e.beat.data, img = ASSETS[d.image], u = clamp((TT - e.t0) / (e.t1 - e.t0));
   fillAll(INK);
   const s = Math.max(W / img.width, H / img.height) * (1 + 0.12 * u), iw = img.width * s, ih = img.height * s;
-  ctx.save(); ctx.globalAlpha = runS(e.t0, 0.5); ctx.drawImage(img, (W - iw) / 2 - 20 * u, (H - ih) / 2 - 30 * u, iw, ih);
+  ctx.save(); ctx.globalAlpha = runS(e.t0 - early(e), 0.5); ctx.drawImage(img, (W - iw) / 2 - 20 * u, (H - ih) / 2 - 30 * u, iw, ih);
   const g = ctx.createLinearGradient(0, 760, 0, 1500); g.addColorStop(0, 'rgba(23,20,13,0)'); g.addColorStop(1, 'rgba(23,20,13,0.92)');
-  ctx.fillStyle = g; ctx.fillRect(0, 760, W, 800); ctx.restore();
-  (e.beat.head || []).forEach((s_, i) => line(s_, CX, 1180 + i * 74, i === 0 ? 64 : 46, runS(e.t0 + 0.7 + i * 0.5, 0.9), i === 0 ? CREAM : GOLD, { bold: i === 0 }));
+  ctx.fillStyle = g; ctx.fillRect(0, 760, W, H - 760); ctx.restore();
+  (e.beat.head || []).forEach((s_, i) => line(s_, CX, 1180 + i * 74, i === 0 ? 64 : 46, runS(e.t0 - early(e) + 0.7 + i * 0.5, 0.9), i === 0 ? CREAM : GOLD, { bold: i === 0 }));
   furniture();
 };
 

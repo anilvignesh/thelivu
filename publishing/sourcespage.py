@@ -12,6 +12,7 @@ _PAGE = """<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sources &mdash; Thelivu</title>
+<link rel="icon" type="image/png" href="/static/icon.png">
 <meta name="description" content="The public records and news feeds Thelivu reads before it reports.">
 <style>
 {base_css}

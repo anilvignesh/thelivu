@@ -270,14 +270,19 @@ def _permalink(media_id):
         return ""
 
 
-def publish_reel(video_url, caption="", progress=None):
+COVER_MS = 2500   # where a reel's title has finished drawing
+
+
+def publish_reel(video_url, caption="", progress=None, cover_url=""):
     """Publish a single vertical video as an Instagram Reel. Returns
     (media_id, permalink). Three steps: create a REELS container from a public
     video_url, wait for Meta to ingest+transcode it (much slower than an image —
     up to ~2 min), then publish. Raises IGNotConfigured / IGPublishError.
 
     `video_url` must be a public, range-capable URL (our /reel/<id>.mp4 fileserver
-    route). `progress(frac, msg)` is an optional UI callback."""
+    route). `progress(frac, msg)` is an optional UI callback. `cover_url` is a public JPEG for
+    the grid. Without one we name a frame a few seconds in, because Meta's own default is
+    the first frame, which posted two blank covers in December 2026."""
     def _p(frac, msg):
         if progress:
             try: progress(min(max(frac, 0.0), 1.0), msg)
@@ -289,6 +294,7 @@ def publish_reel(video_url, caption="", progress=None):
         "media_type": "REELS",
         "video_url": video_url,
         "caption": caption,
+        **({"cover_url": cover_url} if cover_url else {"thumb_offset": COVER_MS}),
         "access_token": _token(),
     })
     if "id" not in data:

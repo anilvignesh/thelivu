@@ -14,6 +14,7 @@ _PAGE = """<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corrections &mdash; Thelivu</title>
+<link rel="icon" type="image/png" href="/static/icon.png">
 <meta name="description" content="Corrections Thelivu has made to stories published from 2 January 2027.">
 <style>
 {base_css}

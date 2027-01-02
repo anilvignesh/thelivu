@@ -31,7 +31,7 @@ def _make_handler(slides_dir):
             if name == "":
                 try:
                     from publishing.feedpage import render_feed
-                    from shared.config import CHANNEL_PUBLIC_URL, CONTACT_HANDLE, INSTAGRAM_URL, YOUTUBE_URL
+                    from shared.config import CHANNEL_PUBLIC_URL, CONTACT_HANDLE, INSTAGRAM_URL, SLIDE_SERVER_BASE_URL, YOUTUBE_URL
                     from shared.db import get_feed_items
                     from urllib.parse import parse_qs, urlsplit
                     try:
@@ -41,7 +41,8 @@ def _make_handler(slides_dir):
                     size = 30
                     rows = get_feed_items(size + 1, (pg - 1) * size)  # one extra row says whether an older page exists
                     page = render_feed(rows[:size], CONTACT_HANDLE, CHANNEL_PUBLIC_URL, pg, len(rows) > size,
-                                       socials=[(n, u) for n, u in (('Instagram', INSTAGRAM_URL), ('YouTube', YOUTUBE_URL)) if u]).encode("utf-8")
+                                       socials=[(n, u) for n, u in (('Instagram', INSTAGRAM_URL), ('YouTube', YOUTUBE_URL)) if u],
+                                       base_url=SLIDE_SERVER_BASE_URL).encode("utf-8")
                 except Exception as e:
                     log.error("Feed page render failed: %s", e)
                     self.send_response(500)
@@ -160,7 +161,7 @@ def _make_handler(slides_dir):
             # no-path-traversal posture as the slide serving below.
             if name.startswith("static/"):
                 fname = name[len("static/"):]
-                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2"):
+                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "icon.png"):
                     self.send_response(404)
                     self.end_headers()
                     return
@@ -171,10 +172,40 @@ def _make_handler(slides_dir):
                     return
                 data = path.read_bytes()
                 self.send_response(200)
-                self.send_header("Content-Type", "font/woff2" if fname.endswith(".woff2") else "application/javascript; charset=utf-8")
+                self.send_header("Content-Type", {".woff2": "font/woff2", ".png": "image/png"}.get(path.suffix, "application/javascript; charset=utf-8"))
                 self.send_header("Content-Length", str(len(data)))
                 # These files only change when we bump the GSAP version or the font by hand.
                 self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            # The picture a shared link shows. A story's card exists only while the story is published.
+            m = re.match(r"^share/(site|\d{1,9})\.png$", name)
+            if m:
+                try:
+                    from publishing.sharecard import SITE_LINE, render_card
+                    title, label = SITE_LINE, ""
+                    if m.group(1) != "site":
+                        from publishing.parser import extract_article
+                        from shared.db import get_run
+                        run = get_run(int(m.group(1)))
+                        title = ""
+                        if run and run.get("status") == "published" and run.get("draft_text"):
+                            title, label = extract_article(run["draft_text"])
+                    data = render_card(title, label) if title else None
+                except Exception as e:
+                    log.error("Share card failed for %r: %s", name, e)
+                    self.send_response(500)
+                    self.end_headers()
+                    return
+                if data is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=3600")
                 self.end_headers()
                 self.wfile.write(data)
                 return
@@ -185,7 +216,7 @@ def _make_handler(slides_dir):
                 try:
                     from publishing.articlepage import render_article, render_not_found
                     from publishing.parser import parse_article, prepare_for_publish
-                    from shared.config import CONTACT_HANDLE
+                    from shared.config import CONTACT_HANDLE, SLIDE_SERVER_BASE_URL
                     from shared.db import get_run_by_slug, get_carousel_slides_for_run, get_playable_reel_id, get_public_corrections
                     run = get_run_by_slug(name[2:])
                     if run and run.get("status") == "published" and run.get("draft_text"):
@@ -201,7 +232,8 @@ def _make_handler(slides_dir):
                             # The corrected text still serves; only its note is missing, so be loud about it.
                             log.error("Corrections missing from article %r: %s", name, e)
                             corrections = None
-                        page, code = render_article(article, run.get("updated_at"), slides, reel_id, corrections).encode("utf-8"), 200
+                        page, code = render_article(article, run.get("updated_at"), slides, reel_id, corrections,
+                                                    run_id=run["id"], base_url=SLIDE_SERVER_BASE_URL).encode("utf-8"), 200
                     else:
                         page, code = render_not_found().encode("utf-8"), 404
                 except Exception as e:

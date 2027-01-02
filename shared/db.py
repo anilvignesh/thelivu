@@ -3073,25 +3073,36 @@ def get_carousel_run(carousel_id):
         conn.close()
 
 
-def make_reel_poster(mp4_bytes, at_sec=1.5, width=540):
-    """One JPEG still from an MP4, or None. Best-effort: needs ffmpeg on PATH (the render worker has it)
-    and must never stop a reel from being saved."""
-    import os, shutil, subprocess, tempfile
+def make_reel_poster(mp4_bytes, width=1080):
+    """The reel's cover as a JPEG, or None. Titles draw themselves in, so the cover is the most finished frame of the opening
+    scene: of the stills from 1 s on, the one with the most detail, stopping where the picture cuts away.
+    Best-effort: needs ffmpeg on PATH (the render worker has it) and must never stop a reel from being saved."""
+    import glob, os, shutil, subprocess, tempfile
     if not mp4_bytes or not shutil.which("ffmpeg"):
         return None
     d = tempfile.mkdtemp(prefix="poster_")
     try:
-        src, out = os.path.join(d, "in.mp4"), os.path.join(d, "out.jpg")
+        from PIL import Image, ImageChops, ImageStat
+        src = os.path.join(d, "in.mp4")
         with open(src, "wb") as f:
             f.write(mp4_bytes)
-        for t in (at_sec, 0):
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), "-i", src, "-frames:v", "1",
-                            "-vf", f"scale={width}:-2", "-q:v", "6", out],
-                           capture_output=True, timeout=60)
-            if os.path.exists(out) and os.path.getsize(out) > 1000:
-                with open(out, "rb") as f:
-                    return f.read()
-        return None
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1", "-t", "4", "-i", src, "-vf", f"fps=2,scale={width}:-2",
+                        "-q:v", "4", os.path.join(d, "f%02d.jpg")], capture_output=True, timeout=120)
+        if not glob.glob(os.path.join(d, "f*.jpg")):          # shorter than a second
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-frames:v", "1", "-vf", f"scale={width}:-2",
+                            "-q:v", "4", os.path.join(d, "f01.jpg")], capture_output=True, timeout=60)
+        best, last = None, None
+        for path in sorted(glob.glob(os.path.join(d, "f*.jpg"))):
+            small = Image.open(path).convert("L").resize((54, 96))
+            if last is not None and ImageStat.Stat(ImageChops.difference(small, last)).mean[0] > 18:
+                break
+            last = small
+            if best is None or os.path.getsize(path) > os.path.getsize(best):
+                best = path
+        if best is None or os.path.getsize(best) < 1000:
+            return None
+        with open(best, "rb") as f:
+            return f.read()
     except Exception:
         return None
     finally:
