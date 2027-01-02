@@ -17,3 +17,9 @@ Areas are drawn to scale: red stripes mean missing. It needs Archivo with the wi
 `a/page41.png`, the last paragraph of page 41 of CAG Report No. 5 of 2026, which is not stored here. `chk.cjs` lists text that leaves the frame
 or sits under the captions (entrances that slide in from the side are listed too, and are fine). Its figures were checked against the report's text;
 the 64.5 kg yield is a claim from the article, not from the audit.
+
+## Version 3 (photos, new opening and music)
+
+`audio2.py` replaces `audio.py`: plucked strings, a low drone and drums, with an energy level per section taken from `build.mjs`. `credits.json` holds
+the photo credits. The photos (`a/sacks.jpg`, `a/harvest.jpg`, `a/rice.jpg`, from Wikimedia Commons: Adat_Ombathumuri_Paadam_Thrissur_Photo1706.jpg,
+Koythu-vayal.JPG, Boiled_Matta_Rice.jpg) and all voice recordings stay out of this public repository. `flat_v1.html` is the version before this one.
