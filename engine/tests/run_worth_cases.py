@@ -71,12 +71,49 @@ def judge_cases():
     answers(HARM, worth.Unavailable("quota")); check("a search outage is not a yes", outcome(), "unavailable")
 
 
+def client_cases():
+    """_ask() itself, with the Gemini client swapped for one that answers as told."""
+    print("the call")
+    import shared.config
+    from google import genai
+    shared.config.GEMINI_API_KEY = "test"; shared.db.record_usage = lambda **k: None
+    def ask(text="", meta=None, error=None):
+        def go(**k):
+            if error:
+                raise error
+            return types.SimpleNamespace(text=text, usage_metadata=types.SimpleNamespace(prompt_token_count=1, candidates_token_count=1, thoughts_token_count=0),
+                                         candidates=[types.SimpleNamespace(grounding_metadata=meta)])
+        genai.Client = lambda **k: types.SimpleNamespace(models=types.SimpleNamespace(generate_content=go))
+        try:
+            return REAL_ASK("s", "u", search=True)
+        except (worth.Unavailable, worth.BadAnswer) as e:
+            return type(e).__name__
+    good = '{"current": "Yes", "covered": "NO", "why": "Fine"}'
+    queried = types.SimpleNamespace(grounding_chunks=None, web_search_queries=["q"])
+    check("an answer given without searching does not count", ask(good), "BadAnswer")
+    check("a search that found nothing does", ask(good, queried), {"current": "yes", "covered": "no", "why": "Fine", "sites": set()})
+    check("a reply that is not JSON", ask("Sure!", queried), "BadAnswer")
+    check("a story whose search times out does not stop the rest", ask(error=type("ReadTimeout", (Exception,), {})()), "BadAnswer")
+    check("no quota is an outage", ask(error=RuntimeError("429 RESOURCE_EXHAUSTED")), "Unavailable")
+    check("timesofindia.indiatimes.com is found as indiatimes.com", worth._returned(["timesofindia.indiatimes.com"], {"indiatimes.com"}), ["timesofindia.indiatimes.com"])
+
+
+REAL_ASK = worth._ask
+
+
 def memory_cases():
     print("remembered")
     calls = answers(HARM, NOW)
     check("first time asks", worth.verdict("k1", "t", EV)[0], True)
     check("second time does not", (worth.verdict("k1", "t", EV)[0], len(calls)), (True, 2))
     answers(HARM, {**NOW, "current": "no"}); worth.verdict("k3", "t", EV)
+    calls = answers(HARM, {"why": "?"})
+    for _ in range(3):
+        try:
+            worth.verdict("k4", "t", EV)
+        except worth.BadAnswer:
+            pass
+    check("an unusable answer is not asked for again the same day", len(calls), 2)
     check("a 'not now' is kept with a date", KV["k3"].startswith("later 20"), True)
     check("and stands until then", worth.standing(KV["k3"]), False)
     check("after which the story is judged again", worth.standing("later 2020-01-01: x"), None)
@@ -92,7 +129,7 @@ def lane_cases():
     print("before a reel is written")
     audit = [(1, 1.0, "aaa", "Report A", "cag-goa"), (1, 0.5, "bbb", "Report B", "cag-goa")]
     auto.findings_for = lambda sha: [{"excerpt": EV[0]}]; auto.published = lambda sha: "2024"
-    articles.load = lambda run_id, limit=None: {"headline": "h", "passages": EV, "report": "", "slug": "s"}
+    articles.load = lambda run_id, limit=None: {"headline": "h", "about": "h", "passages": EV, "report": "", "slug": "s"}
     for mod, prefix, found in ((auto, "animate_doc_", audit), (articles, "animate_run_", [11, 12])):
         mod._kv = lambda k, v=None: KV.get(k) if v is None else KV.__setitem__(k, v)
         mod.candidates = lambda limit=5, found=found: found
@@ -106,8 +143,12 @@ def lane_cases():
         check(f"{prefix}: an outage writes nothing and drops nothing", (written, [k for k in KV if k.startswith(prefix)]), ([], []))
         check(f"{prefix}: nor uses up the day", [v for k, v in KV.items() if "_tries_" in k], ["0"])
         KV.clear(); answers(worth.BadAnswer("?")); mod.run()
-        check(f"{prefix}: a bad answer counts one try and lets the next story have its turn",
-              [str(v)[:10] for k, v in sorted(KV.items()) if k.startswith(prefix)], ["rejected:1"] * 2)
+        check(f"{prefix}: a bad answer is no failed try, and the next story has its turn",
+              ([k for k in KV if k.startswith(prefix)], sum(v.startswith("later ") for k, v in KV.items() if k.startswith("worth_"))), ([], 2))
+        KV.clear(); answers(HARM, NOW); real = worth.judge
+        worth.judge = lambda *a, n=[], **k: n.append(1) or (real(*a, **k) if len(n) == 1 else (_ for _ in ()).throw(worth.Unavailable("quota")))
+        mod.run(); worth.judge = real; written.clear()
+        check(f"{prefix}: an outage after a script was paid for does use up a pass", [v for k, v in KV.items() if "_tries_" in k], ["1"])
         KV.clear(); answers(HARM, NOW); mod.run()
         check(f"{prefix}: a story that matters is written", len(written), 2)
 
@@ -183,7 +224,7 @@ KV = {}
 def main():
     shared.db.kv_get = lambda k, *a: KV.get(k)
     shared.db.kv_set = lambda k, v: KV.__setitem__(k, v)
-    judge_cases(); memory_cases(); queue_cases(); lane_cases(); posting_cases(); old_loop_case()
+    client_cases(); judge_cases(); memory_cases(); queue_cases(); lane_cases(); posting_cases(); old_loop_case()
     print("\n" + "=" * 72)
     print(f"{len(_fails)} FAILURE(S): {_fails}" if _fails else "all worth cases pass")
     return 1 if _fails else 0

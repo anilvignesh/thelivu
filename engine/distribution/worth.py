@@ -11,7 +11,7 @@ outlets that the search itself returned; the model's word is not enough. A verdi
 "yes: why", "no: why" (no harm shown, for good) or "later <date>: why" (not now: judged again from that date). Clear the key to have a
 story judged again. When the model cannot be reached, Unavailable is raised:
 nothing is made, nothing is posted, and nothing is recorded against the story. When it answers but the answer cannot be used, BadAnswer is
-raised: that story counts a failed try, and the next one gets its turn.
+raised: that story is asked about again tomorrow, and the next one gets its turn.
 """
 import json
 import logging
@@ -65,6 +65,8 @@ def _ask(system, user, search=False):
                                            config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=8000, **extra))
         text = r.text or ""
     except Exception as e:                                       # noqa: BLE001
+        if "timeout" in type(e).__name__.lower() or getattr(e, "code", None) == 504:      # may be this story's search: let the next one have its turn
+            raise BadAnswer(f"no answer in time ({type(e).__name__})") from e
         raise Unavailable(f"{type(e).__name__}: {str(e)[:200]}") from e
     try:
         from shared.db import record_usage
@@ -77,9 +79,11 @@ def _ask(system, user, search=False):
         reply = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
         reply = {k: v if k == "outlets" else str(v).strip() if k in ("quote", "why") else str(v).strip().lower() for k, v in reply.items()}
         reply["sites"] = _sites(r)
-        return reply
     except (AttributeError, ValueError) as e:
         raise BadAnswer(f"the reply was not JSON ({text[:80]!r})") from e
+    if search and not reply["sites"] and not _searched(r):       # it answered from memory, or from the story itself
+        raise BadAnswer("the model did not search")
+    return reply
 
 
 def _sites(response):
@@ -91,10 +95,17 @@ def _sites(response):
         return set()
 
 
+def _searched(response):
+    try:
+        return bool(response.candidates[0].grounding_metadata.web_search_queries)
+    except (AttributeError, IndexError, TypeError):
+        return False
+
+
 def _returned(outlets, sites):
     """Which of the outlets the model named are among the sites the search returned."""
     named = {re.sub(r"^(https?://)?(www\.)?", "", str(o).strip().lower()).split("/")[0] for o in outlets if str(o).strip()} if isinstance(outlets, list) else set()
-    return sorted(n for n in named if any(n == s or s.endswith("." + n) for s in sites))
+    return sorted(n for n in named if any(n == s or s.endswith("." + n) or n.endswith("." + s) for s in sites))
 
 
 def _norm(s):
@@ -141,7 +152,11 @@ def verdict(key, title, evidence, when=""):
     kept = str(kv_get(key) or "")
     if standing(kept) is not None:
         return standing(kept), kept.split(":", 1)[1].strip()
-    answer, why = judge(title, evidence, when)
+    try:
+        answer, why = judge(title, evidence, when)
+    except BadAnswer as e:                                       # asked again tomorrow, not on every pass: the loops that call this run all day
+        kv_set(key, f"later {date.today() + timedelta(days=1)}: no usable answer ({str(e)[:200]})")
+        raise
     ok = answer == "yes"
     kv_set(key, f"{f'later {date.today() + timedelta(days=RECHECK_DAYS)}' if answer == 'later' else answer}: {why[:400]}")
     log.info("%s %s: %s", "worth reporting" if ok else "not worth a post", title[:70], why)

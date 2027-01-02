@@ -78,7 +78,7 @@ def load(run_id, limit=None):
     if not row:
         raise ValueError(f"no run {run_id}")
     headline, passages = split_article(row[0], limit)
-    return dict(headline=headline or (row[3] or "").strip()[:160], passages=passages, report=row[1] or "", slug=row[2])
+    return dict(headline=headline, about=headline or row[3] or "", passages=passages, report=row[1] or "", slug=row[2])
 
 
 def rows_for(run_id, limit=None):
@@ -192,20 +192,23 @@ def run(dry=False, max_stories=1):
         if tries >= auto.MAX_PASSES_PER_DAY:
             log.info("already ran %s authoring passes today without a story, stopping for the day", tries); return 0
         _kv(f"animate_article_tries_{today}", str(tries + 1))
-    made = 0
+    made, paid = 0, False
     for run_id in found:
         if made >= max_stories:
             break
         log.info("article candidate run %s", run_id)
         try:
             a = load(run_id)
-            ok, why = worth.verdict(f"worth_run_{run_id}", a["headline"], a["passages"])
+            ok, why = worth.verdict(f"worth_run_{run_id}", a["about"], a["passages"])
             if not ok:                                        # a decision, not a fault: candidates() leaves it out while the verdict stands
                 log.info("no reel: %s", why); continue
+            paid = True
             story = attempt(run_id)
+        except worth.BadAnswer as e:                           # not this story's fault: asked about again tomorrow
+            log.warning("no verdict today: %s", e); continue
         except worth.Unavailable as e:
             log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
-            if not dry and not made:
+            if not dry and not paid:
                 _kv(f"animate_article_tries_{today}", str(tries))           # an outage does not use up one of today's passes
             break
         except auto.ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way

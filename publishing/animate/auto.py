@@ -407,7 +407,7 @@ def run(dry=False, max_stories=1):
         if tries >= MAX_PASSES_PER_DAY:
             log.info("already ran %s authoring passes today without a story, stopping for the day", tries); return 0
         _kv(f"animate_auto_tries_{today}", str(tries + 1))
-    made = 0
+    made, paid = 0, False
     for _, score, sha, title, src in found:
         if made >= max_stories:
             break
@@ -416,10 +416,13 @@ def run(dry=False, max_stories=1):
             ok, why = worth.verdict(f"worth_doc_{sha}", f"{title} ({src})", [r["excerpt"] for r in findings_for(sha)], published(sha))
             if not ok:                                        # a decision, not a fault: candidates() leaves it out while the verdict stands
                 log.info("no reel: %s", why); continue
+            paid = True
             story = attempt(sha, title, src)
+        except worth.BadAnswer as e:                           # not this story's fault: asked about again tomorrow
+            log.warning("no verdict today: %s", e); continue
         except worth.Unavailable as e:
             log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
-            if not dry and not made:
+            if not dry and not paid:
                 _kv(f"animate_auto_tries_{today}", str(tries))           # an outage does not use up one of today's passes
             break
         except ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
