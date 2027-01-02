@@ -1443,6 +1443,11 @@ def init_db():
                     cur.execute(f"ALTER TABLE belief_pieces ADD COLUMN {col} {defn}")
                 except Exception:
                     pass
+            for col, defn in [("tg_message_id", "INTEGER"), ("tg_error", "TEXT")]:
+                try:
+                    cur.execute(f"ALTER TABLE engine_events ADD COLUMN {col} {defn}")
+                except Exception:
+                    pass
             # See the Postgres branch: a topic's fate, stored rather than left
             # to a Telegram card on a domain the owner's ISP blocks.
             for col, defn in [("outcome", "TEXT"), ("reason", "TEXT"),
@@ -1955,6 +1960,11 @@ def mark_event_delivery(event_id, message_id=None, error=None):
         log.warning("could not stamp delivery for event %s", event_id, exc_info=True)
 
 
+# Stamped on an event that was deliberately kept for the daily summary, so it is
+# not mistaken for a card that failed to arrive.
+SUMMARY_MARK = "daily-summary"
+
+
 def undelivered_events(hours=24, limit=50):
     """Cards recorded but never confirmed delivered — the query that would have
     answered 'did he get it?' in one line."""
@@ -1966,6 +1976,7 @@ def undelivered_events(hours=24, limit=50):
         cur.execute(
             "SELECT id, created_at, title, tg_error FROM engine_events "
             f"WHERE created_at > {interval} AND tg_message_id IS NULL "
+            f"AND COALESCE(tg_error, '') <> '{SUMMARY_MARK}' "
             "ORDER BY id DESC LIMIT %d" % int(limit))
         return [dict(zip([d[0] for d in cur.description], r)) for r in cur.fetchall()]
     finally:
@@ -2634,10 +2645,15 @@ def get_cost_report_data():
 
 
 def save_proposal(name, platform, handle, feed_url, lean, role, tier, notes):
+    """Store a suggested source. Returns its id, or None if that name was suggested before:
+    by January 2027, 60 were waiting and one tribunal was nine of them."""
     conn = _conn()
     try:
         cur = conn.cursor()
         ph = "%s" if _is_postgres() else "?"
+        cur.execute(f"SELECT id FROM source_proposals WHERE LOWER(TRIM(name)) = LOWER(TRIM({ph}))", (name,))
+        if cur.fetchone():
+            return None
         cur.execute(
             f"INSERT INTO source_proposals (name, platform, handle, feed_url, lean, role, tier, notes) "
             f"VALUES ({ph},{ph},{ph},{ph},{ph},{ph},{ph},{ph})",
@@ -2665,6 +2681,12 @@ def set_proposal_msg_id(proposal_id, tg_msg_id):
         conn.close()
 
 
+def _settle_repeats(cur, ph, proposal_id):
+    """One decision covers every waiting suggestion of the same name."""
+    cur.execute("UPDATE source_proposals SET status='skipped' WHERE status='pending' AND LOWER(TRIM(name)) = "
+                f"(SELECT LOWER(TRIM(name)) FROM source_proposals WHERE id={ph})", (proposal_id,))
+
+
 def approve_proposal(proposal_id):
     conn = _conn()
     try:
@@ -2681,6 +2703,7 @@ def approve_proposal(proposal_id):
              row["lean"], row["role"], row["tier"], row["notes"]),
         )
         cur.execute(f"UPDATE source_proposals SET status='approved' WHERE id={ph}", (proposal_id,))
+        _settle_repeats(cur, ph, proposal_id)
         conn.commit()
         return row
     finally:
@@ -2693,6 +2716,7 @@ def skip_proposal(proposal_id):
         cur = conn.cursor()
         ph = "%s" if _is_postgres() else "?"
         cur.execute(f"UPDATE source_proposals SET status='skipped' WHERE id={ph}", (proposal_id,))
+        _settle_repeats(cur, ph, proposal_id)
         conn.commit()
     finally:
         conn.close()

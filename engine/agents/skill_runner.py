@@ -12,7 +12,6 @@ and the caller pauses + re-queues the work.
 
 import logging
 import re
-import requests
 from datetime import date
 
 import anthropic
@@ -20,7 +19,6 @@ from shared.config import (
     CLAUDE_MODEL, CLAUDE_EFFORT, HAIKU_MODEL, GEMINI_MODEL, GEMINI_PRO_MODEL,
     ANTHROPIC_API_KEY, GEMINI_API_KEY,
     NVIDIA_API_KEY, NVIDIA_MODEL, NVIDIA_BASE_URL,
-    TELEGRAM_BOT_TOKEN, TELEGRAM_DRAFT_CHAT_ID,
     SKILLS_DIR, DESKS_DIR, GEMINI_BACKUP, BACKUP_MAX_SEARCHES,
 )
 from engine.agents.tools import WEB_SEARCH_TOOL, execute_tool
@@ -229,11 +227,11 @@ def _send_quota_alert(provider, skill_name, exc, backup=False):
     )
 
     try:
-        requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": str(TELEGRAM_DRAFT_CHAT_ID), "text": text},
-            timeout=10,
-        )
+        # An empty wallet or a bad key waits on the owner. A quota or a timeout clears by itself.
+        from shared.notify import note, send
+        needs_owner = alert_type in ("billing_cap", "bad_key") and not backup
+        if not (send(text) if needs_owner else note(text, level="warn")):
+            return  # not delivered: the next failure tries again
         _mark_alerted(provider, dedup)
         log.info("Quota alert sent for %s (%s)", provider, alert_type)
     except Exception as e:

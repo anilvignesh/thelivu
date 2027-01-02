@@ -17,9 +17,9 @@ _TG_LIMIT = 4096
 
 
 def _tg_notify(text):
-    """Notify the draft chat. Delegates to shared.notify (one sender)."""
-    from shared.notify import send
-    send(text)
+    """Log an action the owner just took here. They saw it happen, so no message."""
+    from shared.notify import note
+    note(text)
 
 
 # The status literals in pipeline_runs are not clean: the engine has written both `hold`
@@ -131,6 +131,7 @@ def recheck(request, data):
     note = (data.get("note") or "").strip()
     if note:
         kv_set(f"recheck_note_{rid}", note)
+    kv_set(f"recheck_asked_{rid}", "1")
     update_run(rid, status="recheck_requested")
     b = breaker_state()
     hint = (f"Breaker is open ({b['reason']}) — the recheck runs when credit is back, "

@@ -98,7 +98,9 @@ def rows(sql):
 
 init_db()
 sr.GEMINI_API_KEY = "test"
-sr.requests = NS(post=lambda url, json, timeout: sent.append(json["text"]))
+from shared import notify                                                  # noqa: E402
+notify.note = lambda text, **k: sent.append(text) or True
+notify.send = lambda text, **k: sent.append("AT ONCE " + text) or True
 run = lambda skill="source-verifier": sr.run_skill(skill, "x", run_id=7)
 
 print("quota used up:")
@@ -112,6 +114,7 @@ check("the switch is on the record",
       rows("SELECT kind, run_id FROM engine_events"), [("gemini-backup", 7)])
 check("Vignesh is told once, and told nothing stopped",
       (len(sent), "running on Claude" in sent[0]), (1, True))
+check("in the daily summary, because nothing is needed from them", sent[0].startswith("AT ONCE"), False)
 check("tokens and search fees both count as spend",
       round(daily_spend_usd(), 6), round(1000 * 2e-6 + 100 * 10e-6 + 2 * 0.01, 6))
 run("news-investigator")

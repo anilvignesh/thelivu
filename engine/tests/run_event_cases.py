@@ -65,7 +65,7 @@ def _boom(*a, **k):
 orch._tg_post = _boom
 before = len(get_engine_events(limit=500))
 try:
-    orch._notify_card("🗑", "Fallback lead also dropped", body="why it went")
+    orch._notify_card("🗑", "Fallback lead also dropped", body="why it went", now=True)
 except Exception:
     pass
 after = get_engine_events(limit=500)
