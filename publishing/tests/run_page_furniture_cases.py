@@ -51,7 +51,10 @@ def t_contact():
           out.endswith("We correct openly — @desk.") and out.count("Drafted with AI") == 1, out)
     for before, after in (("— [contact] Sources: CAG; The Hindu. Drafted with AI assistance.", "@desk. Sources: CAG; The Hindu. Drafted"),
                           ("— [contact]! Sources: CAG.", "@desk. Sources: CAG."), ("— [contact] | Sources: CAG.", "@desk. | Sources: CAG."),
-                          ("— [Thelivu's\ncorrections line].\n\nNext part.", "@desk.\n\nNext part.")):
+                          ("— [Thelivu's\ncorrections line].\n\nNext part.", "@desk.\n\nNext part."),
+                          ("— [contact]\nUpdated on 3 January.", "@desk.\nUpdated on 3 January."),
+                          ("— [contact]\n- one\n- two", "@desk.\n- one\n- two"), ("— [contact] **Sources:** CAG.", "@desk. **Sources:** CAG."),
+                          ("— [contact] (Sources: CAG).", "@desk. (Sources: CAG).")):
         out = prepare_for_publish("# T\n\nDrafted with AI assistance. Spotted an error? We correct openly " + before, "@desk")
         check("kept after the contact: " + after[7:30].strip(), after in out, out)
     for lead in ("**Spotted an error?** We correct openly", "Spot an error? we correct openly", "Spotted an error? We correct\nopenly"):
@@ -73,6 +76,7 @@ def t_sources():
     check("an address as link text is linked once", _inline("[https://a.in/b](https://a.in/b)").count("<a ") == 1)
     check("underscores stay in an address", 'href="https://x.in/a__b__c"' in _inline("**See** https://x.in/a__b__c") and "<strong>See" in _inline("**See** https://x.in/a__b__c"))
     check("a bold address is still bold", _inline("**https://x.in/a**") == '<strong><a href="https://x.in/a">x.in</a></strong>', _inline("**https://x.in/a**"))
+    check("a bold address in underscores", _inline("__https://x.in/a__") == '<strong><a href="https://x.in/a">x.in</a></strong>', _inline("__https://x.in/a__"))
     check("two addresses joined by a comma are two links", _inline("https://a.in/b,https://c.in/d").count("<a ") == 2)
     check("markup is inert", "<script" not in _inline("https://a.in/<script>x"), _inline("https://a.in/<script>x"))
     page = _blocks_to_html(parse_blocks(

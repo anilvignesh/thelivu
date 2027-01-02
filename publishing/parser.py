@@ -202,10 +202,13 @@ FOOTER = (
 
 # "Spotted an error? We correct openly — <anything up to the end of the sentence>". The contact is a fact about the
 # desk, so code states it: writers have published "[Thelivu's corrections line]" and addresses that do not exist.
-# It stops at the sentence's end, a break, or the next part of the footer, so nothing but the contact is replaced.
+# It stops at the sentence's end, a line break, or the next part of the footer, so nothing but the contact is replaced;
+# only a bracketed placeholder may run over a line.
 _CONTACT_LINE = re.compile(
-    r"([*_]{0,3}Spot(?:ted)?\s{1,9}an\s{1,9}error\?[*_]{0,3}\s{1,9}We\s{1,9}correct\s{1,9}openly)[*_]{0,3}"
-    r"(?:(?![.!](?:[\s*_]|$)|\s{0,9}\||\s{0,9}\n\s{0,9}\n|\s{1,9}Sources?:|\s{1,9}Drafted\s{1,9}with|[*_]{1,3}\s{0,9}(?:\n|$))[\s\S]){0,200}[.!]?", re.IGNORECASE)
+    r"([*_]{0,3}Spot(?:ted)?\s{1,9}an\s{1,9}error\?[*_]{0,3}\s{1,9}We\s{1,9}correct\s{1,9}openly[*_]{0,3}(?!\w))"
+    r"(?:\s{0,9}[—–-]{1,2}\s{0,9})?"
+    r"(?:\[[^\[\]]{0,120}\]|(?![.!](?:[\s*_]|$)|\s{0,9}\||\s{0,9}[*_(]{0,3}(?:Sources?:|Drafted\s{1,9}with)|[*_]{1,3}\s{0,9}(?:\n|$))[^\n]){0,200}[.!]?",
+    re.IGNORECASE)
 
 
 def prepare_for_publish(md, contact):

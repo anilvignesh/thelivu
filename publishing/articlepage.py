@@ -36,7 +36,7 @@ def _inline(s):
     """Inline markdown → HTML, escaped first so markup in source text is inert."""
     s = html.escape(s, quote=False)
     # underscores and asterisks inside an address are part of it, not emphasis
-    s = re.sub(r"https?://[^\s<]+", lambda m: re.sub(r"[*_](?=[*_]*[\w/])", lambda c: {"*": "\x01", "_": "\x02"}[c.group()], m.group()), s)
+    s = re.sub(r"https?://[^\s<]+", lambda m: re.sub(r"[*_](?=[*_]*[A-Za-z0-9/])", lambda c: {"*": "\x01", "_": "\x02"}[c.group()], m.group()), s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"__(.+?)__", r"<strong>\1</strong>", s)
     s = re.sub(r"\*(.+?)\*", r"<em>\1</em>", s)
