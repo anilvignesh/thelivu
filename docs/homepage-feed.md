@@ -5,10 +5,11 @@ update it if the design changes.*
 
 ## January 2027 redesign
 
-The front page is a dark page: the newest story leads with its drawing (`publishing/lightart.py`), its reel, or its headline in a pool
-of light, above full-width rows. A beam of light follows the
+The front page is a dark page. It opens with what Thelivu is (`publishing/opening.py`): on a first visit, the name in lights, which
+gather into the paddy finding of story 601 as the reader scrolls; after that, two lines. The browser remembers the visit on the device
+(`thelivu-opening`). Then the newest story, large, with its reel or the figure from its headline (`publishing/lightart.py`), above full-width rows. A beam of light follows the
 pointer, or crosses the middle of a phone, and turns down everything outside it (two sticky layers, `.warm` and `.dark`). Opening a story
-carries its headline and drawing into it (cross-page view transitions; browsers without them just open the page). It no longer
+carries its headline into it (cross-page view transitions; browsers without them just open the page). It no longer
 shows carousel slides, old reel stills or drawn stand-in covers, the sticky mini bar, the Latest rail or scroll reveals. Each row opens
 with the story's first sentences, not its first subheading. See "Light" in `engine/BRAND.md`. The notes below describe the earlier design where they differ.
 

@@ -47,10 +47,14 @@ The case-file direction below now applies only to carousel slides and older reel
 - Night `#07080B` ground, White headlines and figures, Lamp `#FFE08A` only for lit evidence, the marked words of a source and the name,
   Mist `#C5C9D3` supporting text, Haze `#9AA0AD` dates, Off `#6B7489` outlines only, never text. No red, green or orange.
 - One lit thing per screen. On the front page a beam of light follows the pointer, or crosses the middle of a phone, and the stories pass through it.
-- One piece of motion, used everywhere: every light comes on from left to right, then the missing ones go out. It plays once. No fade-and-rise
-  reveals, parallax, bounces or loops. With reduced motion the drawing is simply there in its final state.
+- Boldness belongs to the opening of the front page (`publishing/opening.py`), which says what Thelivu is. Stories stay simple, so that they
+  need no design work: a headline, one figure from that headline, the text, the sources. Chosen by the owner on 2 January 2027.
+- A story's figure is automatic (`publishing/lightart.py`). A headline that says plainly what share of a thing is
+  there, or is not ("94% of it is empty"), gets 100 lights with the true share on, and a note. Rises, rates and unclear wording get none. Another telling number is set large on the front page. No number, no figure. Nothing is drawn by hand for one story.
+- Motion: in the opening the lights of the name gather into a real finding and the missing ones go out. On a story they come on once, from left
+  to right. No fade-and-rise reveals, parallax, bounces or loops. With reduced motion everything is simply there in its final state.
 - Schibsted Grotesk: 800 for headlines, set tight; 400 to 600 for text. No serif, typewriter face or spaced capitals.
-- A story with no drawing shows its headline in one pool of light. Never invent a picture. Drawings are added by hand in `publishing/lightart.py`.
+- A lead story with no figure shows its headline in one pool of light. Never invent a picture.
 - Reading pages: white with Night text in light mode, Night with `#E6E8EE` text in dark mode. Story headers and the front page are always Night.
 - തെളിവ് (Anek Malayalam ExtraBold) is on every page, cover and preview. Code: `publishing/sitestyle.py`, `sharecard.py`, `reelcover.py`.
 

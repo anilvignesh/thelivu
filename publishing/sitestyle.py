@@ -35,15 +35,15 @@ def title_size(title):
 
 def header(links=()):
     """The bar on every page. `links`: extra (name, url) pairs after our own."""
-    extra = "".join(f'<a href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
+    extra = "".join(f'<a class="out" href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
     return ('<header class="top"><a class="logo" href="/" aria-label="Thelivu, front page"><span class="ml" lang="ml">തെളിവ്</span>'
-            f'<span class="en">Thelivu</span></a><nav><a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}</nav></header>')
+            f'<span class="en">Thelivu</span></a><nav><a href="/about">About</a><a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}</nav></header>')
 
 
 def footer(links=()):
     extra = "".join(f'<a href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
     return ('<footer class="foot"><p class="promise">Public records, explained, with the sources named.</p><nav><a href="/">All stories</a>'
-            f'<a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>'
+            f'<a href="/about">About</a><a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>'
             '<p class="sign" lang="ml" aria-hidden="true">തെളിവ്</p></footer>')
 
 
@@ -98,7 +98,8 @@ BASE_CSS = """
   header.top nav, .foot nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; font-weight: 600; color: var(--mist); }
   header.top nav a, .foot nav a { padding: .6rem 0; text-decoration-color: transparent; }
   header.top nav a:hover, .foot nav a:hover { color: #FFFFFF; text-decoration-color: var(--lamp); }
-  header.top nav { gap: 0 clamp(.7rem, 3.4vw, 1.4rem); font-size: clamp(.88rem, 3.7vw, 1rem); }   /* four links on one line on a phone */
+  header.top nav { gap: 0 clamp(.7rem, 3.4vw, 1.4rem); font-size: clamp(.88rem, 3.7vw, 1rem); }
+  @media (max-width: 40rem) { header.top .out { display: none; } }   /* one line on a phone; the footer has these */
   .foot { margin-top: auto; background: var(--night); color: #FFFFFF; padding: clamp(3rem, 7vw, 6rem) var(--gutter) 2rem; }
   .foot .promise { font-weight: 800; font-size: clamp(1.9rem, 4.4vw, 3.4rem); line-height: 1; letter-spacing: -.03em; max-width: 13em;
     margin-bottom: 1.6rem; text-wrap: balance; }
@@ -141,24 +142,14 @@ BASE_CSS = """
   .art .on { fill: var(--lamp); filter: drop-shadow(0 0 14px rgba(255, 224, 138, .34)); }
   .art .off { fill: var(--night); stroke: var(--off); stroke-width: 2.5; }
   .art .bed { fill: none; stroke: var(--off); stroke-width: 2.5; opacity: 0; }
-  .art .was { fill: var(--lamp); opacity: 0; }
   .art.small { display: none; }
   @media (max-width: 52rem) { .art.small { display: block; } .art.large { display: none; } }
-  /* the one piece of theatre: every light comes on from left to right, then the missing ones go out. Without motion the drawing is simply
-     there, in its final state. */
+  /* at the head of a story the lights come on once, from left to right */
   @media (prefers-reduced-motion: no-preference) {
-    .play .bed { animation: bed 1.3s linear; }
-    .play .on path { animation: come-on 260ms var(--ease-out) backwards; animation-delay: calc(150ms + var(--x) * 800ms); }
-    .play .was { animation: come-on 260ms var(--ease-out) backwards, go-out 340ms ease-in forwards;
-      animation-delay: calc(150ms + var(--x) * 800ms), calc(1500ms + var(--i) * 1300ms); animation-fill-mode: both, forwards; }
-    /* in a list the same thing, quicker. `wait`: not seen yet, so still dark (set by script, so a page without it shows the finished drawing) */
-    .wait .on { opacity: 0; } .wait .bed { opacity: 1; }
-    .side.play .bed { animation-duration: 900ms; }
-    .side.play .on path { animation-delay: calc(60ms + var(--x) * 560ms); }
-    .side.play .was { animation-delay: calc(60ms + var(--x) * 560ms), calc(1050ms + var(--i) * 620ms); }
+    .play .bed { animation: bed 1.1s linear; }
+    .play .on path { animation: come-on 240ms var(--ease-out) backwards; animation-delay: calc(120ms + var(--x) * 700ms); }
     @keyframes bed { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes come-on { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes go-out { from { opacity: 1; } to { opacity: 0; } }
   }
   .art-note { color: var(--haze); font-size: .95rem; line-height: 1.45; max-width: 42rem; margin: 1rem 0 clamp(1.6rem, 3.4vw, 3rem); }
   .art:has(+ .art-note) { margin-bottom: 0 !important; }

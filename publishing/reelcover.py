@@ -1,4 +1,4 @@
-"""The cover Instagram shows for a reel, in the Light look: the name, the story's drawing, the headline. Pillow only, like sharecard.py.
+"""The cover Instagram shows for a reel, in the Light look: the name, the headline, and lights when it names a percentage. Pillow only, like sharecard.py.
 
 Without it the grid shows whatever frame the video had at 2.5 seconds. The profile grid crops a 1080x1920 cover to its middle 3:4,
 so everything sits between y=240 and y=1680.
@@ -51,4 +51,4 @@ def cover_for_reel(reel_id):
     title = extract_article(run["draft_text"])[0] if run and run.get("draft_text") else ""
     if not title or face_for(title) is None:   # without a cover Instagram shows a frame of the reel
         return None
-    return render_cover(title, art_for(run["id"]), slide_label(get_belief(run["id"]), run["draft_text"]))
+    return render_cover(title, art_for(title), slide_label(get_belief(run["id"]), run["draft_text"]))

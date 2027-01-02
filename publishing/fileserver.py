@@ -9,6 +9,7 @@ a URL handed to Meta. The bot service that handles the approve tap runs as a
 separate Railway service with its own filesystem, so it needs a URL, not a
 local path — see process_queued_carousels() in engine/agents/orchestrator.py.
 """
+import importlib
 import http.server
 import logging
 import re
@@ -70,12 +71,12 @@ def _make_handler(slides_dir):
             # requires before reviewing the YouTube Data API youtube.upload
             # scope for "In production" status (docs/HANDOFF.md §4a). No DB
             # read needed; content is static, cacheable for a day.
-            if name == "privacy":
+            # /terms and /about are the same kind of page.
+            if name in ("privacy", "terms", "about"):
                 try:
-                    from publishing.privacypage import render
-                    page = render().encode("utf-8")
+                    page = importlib.import_module(f"publishing.{name}page").render().encode("utf-8")
                 except Exception as e:
-                    log.error("Privacy page render failed: %s", e)
+                    log.error("%s page render failed: %s", name, e)
                     self.send_response(500)
                     self.end_headers()
                     return
@@ -121,23 +122,6 @@ def _make_handler(slides_dir):
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(page)))
                 self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-                self.wfile.write(page)
-                return
-            # Static Terms of Service page — same pattern as /privacy above.
-            if name == "terms":
-                try:
-                    from publishing.termspage import render
-                    page = render().encode("utf-8")
-                except Exception as e:
-                    log.error("Terms page render failed: %s", e)
-                    self.send_response(500)
-                    self.end_headers()
-                    return
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(page)))
-                self.send_header("Cache-Control", "public, max-age=86400")
                 self.end_headers()
                 self.wfile.write(page)
                 return
@@ -204,7 +188,7 @@ def _make_handler(slides_dir):
                         if run and run.get("status") == "published" and run.get("draft_text"):
                             title, label = extract_article(run["draft_text"])
                             from publishing.lightart import art_for
-                            art = art_for(run["id"])
+                            art = art_for(title)
                     data = render_card(title, label, art) if title else None
                 except Exception as e:
                     log.error("Share card failed for %r: %s", name, e)

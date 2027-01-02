@@ -1,6 +1,6 @@
 """Render the public homepage in the Light look: a dark page where the evidence is lit.
 
-The lead is the newest story, large, with its drawing (publishing/lightart.py) or its reel. Below it every story is one row, and the
+It opens with what Thelivu is (publishing/opening.py). The lead is the newest story, large, or its reel. Below it every story is one row, and the
 reader carries the light: a beam follows the pointer, or crosses the middle of a phone, and everything outside it is turned down.
 When a headline holds a telling figure, the figure stands large beside it; it is only ever lifted from the headline next to it.
 
@@ -10,7 +10,8 @@ import html
 import re
 
 from publishing.articlepage import make_slug
-from publishing.lightart import art_for, svg
+from publishing.lightart import art_for, key_figure, svg
+from publishing import opening
 from publishing.parser import parse_article, prepare_for_publish, strip_inline
 from publishing.sitestyle import BASE_CSS, footer, header, nice_date, share_tags, status_block, title_size
 
@@ -33,12 +34,14 @@ _PAGE = """<!DOCTYPE html>
 <meta property="og:title" content="Thelivu">
 <meta property="og:description" content="Public records, explained, with the sources named.">
 {share}
+{opening_head}
 <style>
 {base_css}
+{opening_css}
   a.story, a.hero {{ display: block; text-decoration: none; color: inherit; }}
 
-  /* the lead: a dark stage one screen high. The drawing takes the top, the headline the floor. */
-  .hero {{ padding: clamp(.8rem, 2vw, 1.8rem) var(--gutter) clamp(2.5rem, 5vw, 4rem); min-height: calc(100svh - 6rem); display: flex !important; flex-direction: column; justify-content: space-between; }}
+  /* the lead: the newest story, large */
+  .hero {{ padding: clamp(2.2rem, 5vw, 4.5rem) var(--gutter) clamp(2.5rem, 5vw, 4rem); display: flex !important; flex-direction: column; justify-content: space-between; }}
   .hero .art {{ --tall: 40svh; }}
   .hero .art-note {{ margin-bottom: 0; }}
   .hero-body {{ margin-top: clamp(1.8rem, 4vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: 1.4rem clamp(1.5rem, 3.5vw, 4rem); align-items: end; }}
@@ -49,19 +52,11 @@ _PAGE = """<!DOCTYPE html>
   .go {{ display: inline-block; margin-top: 1.1rem; color: #FFFFFF; font-weight: 600; font-size: 1.15rem; text-decoration: underline; text-decoration-color: var(--lamp);
     text-decoration-thickness: 2px; text-underline-offset: .35em; transition: text-underline-offset 160ms var(--ease-out); }}
   .hero:hover .go {{ text-underline-offset: .2em; }}
-  .hero.bare {{ justify-content: flex-end; }}
   .hero.with-media {{ display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; }}
   .hero.with-media .hero-body {{ grid-template-columns: minmax(0, 1fr); margin: 0; }}
   .hero.with-media h2 {{ font-size: clamp(2.6rem, 5.8vw, 5.6rem); }}
   .hero-media-wrap {{ background: #000; overflow: hidden; aspect-ratio: 9 / 16; max-height: 82svh; }}
   .hero-media {{ display: block; width: 100%; height: 100%; object-fit: cover; }}
-  /* with no drawing, the headline itself is what lights up, word by word */
-  @media (prefers-reduced-motion: no-preference) {{
-    .hero h2 .w {{ animation: word-lights 420ms var(--ease-out) backwards; animation-delay: calc(200ms + var(--n) * 90ms); }}
-    @keyframes word-lights {{ from {{ color: var(--off); }} }}
-    .hero .pool::before {{ animation: come-on 900ms var(--ease-out) 300ms backwards; }}
-  }}
-
   /* the rows */
   .bar {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 2rem; padding: 1.1rem var(--gutter); }}
   .bar h2 {{ font-size: clamp(1.5rem, 2.6vw, 2rem); }}
@@ -103,7 +98,7 @@ _PAGE = """<!DOCTYPE html>
     .warm {{ background: radial-gradient(ellipse 44rem 24rem at var(--mx) var(--my), rgba(255, 224, 138, .22), rgba(255, 224, 138, .08) 50%, transparent); }}
     .dark {{ background: radial-gradient(ellipse max(78vw, 54rem) 27rem at var(--mx) var(--my), #FFFFFF 52%, #B0B5C0 78%, #7E8492); }}
   }}
-  .feed .art .off, .feed .art .bed {{ stroke: var(--haze); }}   /* so that what is missing is still seen outside the light */
+  .feed .art .off {{ stroke: var(--haze); }}   /* so that what is missing is still seen outside the light */
   a.story:focus-visible {{ outline-offset: -6px; }}
   @media (forced-colors: active) {{ .warm, .dark {{ display: none; }} }}
 
@@ -189,22 +184,6 @@ _PAGE = """<!DOCTYPE html>
     }});
   }}
   if (feed) {{
-    /* a drawing plays once, when its story first comes into the light */
-    if ('IntersectionObserver' in window) {{
-      var stage = new IntersectionObserver(function(es) {{
-        es.forEach(function(e) {{
-          if (!e.isIntersecting) return;
-          e.target.classList.remove('wait'); if (!e.target.dataset.seen) e.target.classList.add('play');
-          stage.unobserve(e.target);
-        }});
-      }}, {{rootMargin: '0px 0px -34% 0px'}});
-      var watch = function() {{
-        feed.querySelectorAll('.side:not([data-watched])').forEach(function(d) {{
-          d.dataset.watched = '1'; if (d.querySelector('.art')) {{ d.classList.add('wait'); stage.observe(d); }}
-        }});
-      }};
-      watch(); new MutationObserver(watch).observe(feed, {{childList: true}});
-    }}
     /* the light follows the pointer, a little behind it, and goes to whatever the keyboard reaches */
     if (matchMedia('(hover: hover) and (pointer: fine)').matches) {{
       var layers = feed.querySelectorAll('.warm, .dark'), x = innerWidth * .32, y = innerHeight * .46, tx = x, ty = y, moving = false;
@@ -243,9 +222,6 @@ _PAGE = """<!DOCTYPE html>
   addEventListener('pagereveal', function(e) {{
     if (!e.viewTransition || !window.navigation || !navigation.activation || !navigation.activation.from) return;
     carry(new URL(navigation.activation.from.url).pathname);
-    var hero = document.querySelector('.hero'), side = document.querySelector('.side [data-carried]');
-    if (hero) hero.classList.remove('play');
-    if (side) side.parentNode.dataset.seen = '1';   /* just read: its lights have already gone out */
     e.viewTransition.finished.then(function() {{ carry(null); }});
   }});
 
@@ -259,6 +235,7 @@ _PAGE = """<!DOCTYPE html>
   }}, {{threshold: .5}});
   vids.forEach(function(v) {{ io.observe(v); }});
 }})();
+{opening_js}
 </script>
 </body>
 </html>
@@ -276,26 +253,6 @@ def _parsed(item, contact_handle):
     stamp = item.get("published_at") or item.get("updated_at")
     date = nice_date(stamp)
     return article, slug, date or "recently"
-
-
-_NUMBER = re.compile(r"(?P<rs>₹\s?)?(?P<n>\d{1,3}(?:,\d{2,3})*,\d{3}|\d+)(?P<dec>\.\d+)?(?P<pct>\s?%|\s+per\s?cent\b)?"
-                     r"(?P<unit>(?:[-\s]+(?:lakh|crore|tonnes?|million|billion)\b)*)", re.IGNORECASE)
-# What, standing before or after a number, means it is not the whole amount: a range or list, a unit we do not draw, another currency.
-_NOT_BEFORE = re.compile(r"(?:[\w.,/–−$€£¥-]|[$€£¥−]\s*|\d\s*(?:%|lakh|crore)?\s*(?:[-–—/]|to|or|and)\s*|\b(?:Rs\.?|INR|USD|AED|EUR|GBP|dollars?|minus|sections?|articles?|rules?|clauses?|nos?\.?)\s*)$", re.IGNORECASE)
-_NOT_AFTER = re.compile(r"[\w/–]|[,.]\d|\s*(?:[-–—/]|to|or|and)\s*₹?\s?\d|[-\s]+(?:crs?|lakhs|crores|lacs?|bn|mn|trillion|thousand|hundred|k|m|b|l|tn|trn|tln|arab|hazar)\b|[-\s(]+(?:\w+[-\s]+)?(?:lakh|crore|million|billion)\b|\s*[^\x00-\u024f\u2000-\u206f]", re.IGNORECASE)
-
-
-def key_figure(title):
-    """(number, unit) for the headline's telling figure, or None. Telling means money, a share, a lakh or crore, or a count with
-    a comma in it. The first one wins. Anything doubtful gives None: no figure is better than a wrong one in giant type."""
-    title = title or ""
-    for m in _NUMBER.finditer(title):
-        if _NOT_BEFORE.search(title[:m.start()]) or _NOT_AFTER.match(title[m.end():]):
-            continue
-        unit = re.sub(r"[-\s]+", " ", m["unit"]).strip()
-        if m["rs"] or m["pct"] or unit or "," in m["n"]:
-            return ("₹" if m["rs"] else "") + m["n"] + (m["dec"] or "") + ("%" if m["pct"] else ""), unit
-    return None
 
 
 _SENTENCE_END = re.compile(r"(?<![\s.(][A-Za-z])(?<!\b(?:Rs|Dr|Mr|Ms|No|St|Sr|Jr|vs|Co|Lt))(?<!\b(?:Mrs|Adv|Nos|Ltd|Smt|Gen|Col|Art|Sec))(?<!\bProf)[.!?][\"”’]?(?=\s|$)", re.IGNORECASE)
@@ -332,13 +289,12 @@ def _hero_html(item, contact_handle):
     if item.get("reel_id"):   # the moving reel only: older stills were cut from the blank opening frame
         media = ('<div class="hero-media-wrap"><video class="hero-media" muted loop playsinline autoplay preload="metadata">'
                  f'<source src="/reel/{item["reel_id"]}.mp4#t=0.1" type="video/mp4"></video></div>')
-    art = None if media else art_for(item.get("id"))
+    art = None if media else art_for(article.title)
     note = f'<p class="art-note">{_esc(art.note)}</p>' if art and art.note else ""
-    words = _esc(article.title) if art else " ".join(f'<span class="w" style="--n:{n}">{_esc(w)}</span>' for n, w in enumerate(article.title.split()))
     kind = " with-media" if media else "" if art else " bare"
     return (
-        f'<a class="hero play{kind}" href="/a/{slug}">{f"<div>{svg(art, head=True)}{note}</div>" if art else ""}'
-        f'<div class="hero-body"><h2 class="{title_size(article.title)}{"" if art or media else " pool"}">{words}</h2>'
+        f'<a class="hero{kind}" id="stories" href="/a/{slug}">{f"<div>{svg(art, head=True)}{note}</div>" if art else ""}'
+        f'<div class="hero-body"><h2 class="{title_size(article.title)}{"" if art or media else " pool"}">{_esc(article.title)}</h2>'
         f'<div><p class="hook">{_esc(_summary(article))}</p>'
         f'<p class="meta">{status_block(article.confidence_label, date)}</p>'
         f'<span class="go">Read the evidence</span></div>'
@@ -359,8 +315,8 @@ def _story_html(item, contact_handle):
     title = article.title or article.hook   # one old story (319) has no headline of its own
     heading = f'<h3 class="{title_size(title)}">{_esc(title)}</h3>'
     hook = f'<p class="hook">{_esc(_summary(article))}</p>' if tier != "compact" else ""
-    art = art_for(item.get("id"))
-    side = svg(art) if art else _figure_html(article.title)
+    art = art_for(title)
+    side = svg(art) if art else _figure_html(title)
 
     status = _esc(article.confidence_label.lower(), True)
     return (f'<a class="story {tier}{"" if side else " plain"}" data-status="{status}" href="/a/{slug}"><div class="words">{heading}{hook}{meta}</div>'
@@ -413,8 +369,9 @@ def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, s
     lead; the rest are rows below it. beta_url: where the stories from before 1.0 live, once it has launched."""
     beta = f'<div class="bar"><h2>Before 1.0</h2><a class="backlink" href="{_esc(beta_url, True)}">Our first stories, in the beta</a></div>' if beta_url else ""
 
-    def out(body):
-        return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), masthead=header(socials), footer=footer([*socials, ("Link in bio", "/bio")]), body=body + beta)
+    def out(body, top=None):   # `top`: the module behind the opening, on the one page that has it
+        return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), masthead=header(socials), footer=footer([*socials, ("Link in bio", "/bio")]), body=body + beta,
+                            opening_head=top.HEAD if top else "", opening_css=top.CSS if top else "", opening_js=top.JS if top else "")
 
     pager = _pager(page, has_more)
     empty = '<p class="empty">First stories coming soon.</p>'
@@ -425,10 +382,14 @@ def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, s
     if not items:
         return out(empty)
     hero_idx = _first_titled_index(items, contact_handle)
+    if items[hero_idx].get("id") == opening.FINDING:   # the opening has just told this one: the next with a title leads
+        others = [None if i.get("id") == opening.FINDING else _parsed(i, contact_handle) for i in items]
+        hero_idx = next((n for n, p in enumerate(others) if p and p[0].title), hero_idx)
     hero_html = _hero_html(items[hero_idx], contact_handle)
     rest = items[:hero_idx] + items[hero_idx + 1:]
     grid = [g for g in (_story_html(i, contact_handle) for i in rest) if g]
-    body = hero_html
+    top = opening if hero_html else None
+    body = (top.opening_html(any(i.get("id") == top.FINDING for i in items)) if top else "") + hero_html
     if grid:
         body += f'<div class="bar"><h2>Latest stories</h2>{_filters(rest, contact_handle)}</div>' + _FEED_OPEN + "\n".join(grid) + "\n</div>"
-    return out(body + pager if body else empty)
+    return out(body + pager if body else empty, top)

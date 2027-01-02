@@ -39,6 +39,9 @@ profiles. Our web server keeps standard access logs (IP address, requested
 page, timestamp, user agent) for operational purposes — diagnosing outages
 and abuse — and these are not sold, shared, or used for profiling. They are
 retained only as long as needed for that purpose.</p>
+<p>Your browser keeps one note on your own device: that you have seen the
+opening of our front page, so that it is shorter next time. It is never
+sent to us.</p>
 
 <h2>What our YouTube integration does</h2>
 <p>Thelivu cross-posts video content we produce (news explainer reels) to
@@ -90,4 +93,4 @@ the "last updated" date above will change accordingly.</p>
 
 
 def render():
-    return _PAGE.format(contact=CONTACT_HANDLE, base_css=BASE_CSS, header=header(), footer=footer(), updated=nice_date("2026-09-07"))
+    return _PAGE.format(contact=CONTACT_HANDLE, base_css=BASE_CSS, header=header(), footer=footer(), updated=nice_date("2027-01-02"))

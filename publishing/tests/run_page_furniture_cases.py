@@ -111,7 +111,7 @@ def t_pages():
         check(f"{path.replace(str(rid), 'N')} is a 1200x630 picture", code == 200 and Image.open(io.BytesIO(data)).size == (1200, 630), code)
     check("an unpublished story has no card", get(f"/share/{held}.png")[0] == 404)
     check("a story that does not exist has no card", get("/share/99999.png")[0] == 404)
-    for path in ("/", "/bio", "/sources", "/corrections", "/privacy", "/terms", f"/a/{rid}-x"):
+    for path in ("/", "/bio", "/sources", "/corrections", "/privacy", "/terms", "/about", f"/a/{rid}-x"):
         check(f"{path.replace(str(rid), 'N')} has the icon", b'href="/static/icon.png"' in get(path)[1])
     check("the icon serves", get("/static/icon.png")[1][:4] == b"\x89PNG")
     srv.shutdown()
@@ -139,15 +139,18 @@ def t_bold_look():
     for title in ("Ok", "The ₹2,033 crore seizure", "Word " * 60, "Ünusual ŵords"):
         cover, card = Image.open(io.BytesIO(render_cover(title))), Image.open(io.BytesIO(render_card(title, "Confirmed")))
         check(f"{title[:20]!r} draws at the right size", cover.size == (1080, 1920) and card.size == (1200, 630))
-    from publishing.lightart import ART, svg
-    for run, art in ART.items():
-        check(f"the drawing for story {run} draws everywhere", svg(art).startswith("<svg") and len(render_cover("Ok", art)) and len(render_card("Ok", "Confirmed", art)))
-        for other in (art.tall, art.wide):   # the plots and the gate are pictures without a note, not counts
-            if other and art.note:
-                check("and has the same count in its other shape", sorted(on for on, _ in art.shapes) == sorted(on for on, _ in other.shapes))
-    check("a very long headline drops the drawing, not the cover", len(render_cover("word salad headline " * 25, ART[601])) > 0)
-    check("what was never there is never shown lit, not even for a moment", not any('class="was"' in svg(ART[n], head=True) for n in (417, 561, 420, 408, 327)) and 'class="was"' in svg(ART[601]))
-    check("story 601 has 52 lights on and 48 off", [sum(on for on, _ in ART[601].shapes), len(ART[601].shapes)] == [52, 100])
+    from publishing.lightart import art_for, svg
+    for title, want in [("Five years on, 94% of it is empty", 6), ("94% went to one firm", None), ("52% of the money was spent, 48% is missing", 52), ("48% of the paddy was not there", 52), ("70% of posts filled, the rest vacant", None), ("65% no longer in debt", None), ("Rice prices rise 30%", None), ("Not 90%: what they found", None), ("Kerala paid ₹2,489 crore for land. Five years on, 94% of it is empty.", 6), ("30% of it is not what was paid", None), ("Only 9 per cent was paid", 9), ("0.94% is paid", None), ("Moving at 0.27%", None), ("Up 148% in a year", None),
+                        ("100% of it", None), ("0% of it", None), ("The ₹2,033 crore seizure", None), ("No number here", None), ("", None)]:
+        art = art_for(title)
+        check(f"{title!r} has {want or 'no'} lights on", (sum(on for on, _ in art.shapes) if art else None) == want)
+        if art:
+            check("and the same share in its other shape, on a cover and on a card", sum(on for on, _ in art.tall.shapes) == want and len(art.shapes) == 100
+                  and svg(art, head=True).count("<svg") == 2 and len(render_cover(title, art)) and len(render_card(title, "Confirmed", art)))
+    check("a very long headline drops the lights, not the cover", len(render_cover("word salad headline " * 25, art_for("9% is paid"))) > 0)
+    from publishing import opening
+    check("the opening's finding has 52 lights on and 48 off", [sum(on for on, _ in opening.FINDING_ART.shapes), len(opening.FINDING_ART.shapes)] == [52, 100])
+    check("and links only to a story that is there", "/a/601" in opening.opening_html() and "/a/" not in opening.opening_html(False))
 
     from publishing.sharecard import SITE_LINE, face_for
     for title in ("തെളിവ് news", "കേരളം", "मुंबई", "Floods 🚨 again"):
