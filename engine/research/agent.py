@@ -126,7 +126,7 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
     whose earlier turns were edited. Returns the model's last text.
     """
     messages = [{"role": "user", "content": user}]
-    nudged = False
+    nudged, too_long = False, 0
     last_in = tokens_in(system + user + json.dumps(tools))
     for _ in range(max_turns):
         worst = worst_cost(model, last_in, max_tokens)
@@ -134,6 +134,12 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
                    messages=messages, cache_control={"type": "ephemeral"}, output_config={"effort": effort})
         last_in = sum(getattr(r.usage, k, 0) or 0 for k in (
             "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+        if r.stop_reason == "max_tokens" and too_long < 2:
+            # Its calls may be cut in half, so the answer is dropped and asked for again in smaller parts.
+            too_long += 1
+            messages.append({"role": "user", "content": "Your last answer was too long and was lost. Nothing in "
+                             "it was saved. Carry on, with at most three tool calls in a turn."})
+            continue
         messages.append({"role": "assistant", "content": r.content})
 
         if r.stop_reason == "end_turn":

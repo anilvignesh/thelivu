@@ -524,5 +524,42 @@ w.store.add(ev.Page("https://a.in/x", "An extract held by the index.", via="sear
 check("and the stored extract is still offered", "extract of it" in w.read("https://a.in/x", "q"))
 socket.getaddrinfo = real_lookup
 
+print("the first finished story")
+cut = NS(content=[], stop_reason="max_tokens", usage=usage())
+c = Fake(reads, cut, [verdict(id="T1")], [END])
+rep = ver.verify(c, Spend(5), text="Some article", web=new_web())
+check("an answer that ran too long is asked for again", (rep.stopped, len(rep.rows)), ("", 1))
+check("and history is still only added to", c.calls[2]["messages"][:len(c.calls[1]["messages"])], c.calls[1]["messages"])
+c = Fake(*[cut] * 5)
+check("but not for ever", "max_tokens" in ver.verify(c, Spend(5), text="Some article", web=new_web()).stopped and len(c.calls), 3)
+
+compare.gemini = lambda *a_: asked.append("gemini")
+compare.audit = lambda *a_: [{"claim": "c", "urls": [], "result": "supported"}]
+done_ = dict(dossier="d", recheck=table_ok, audit=[], audit_version=compare.AUDIT, usd=.1, seconds=1)
+half = {"run": 1, "gemini": dict(done_), "claude": {**done_, "recheck": "", "plant": "unfinished"}}
+whole = {"run": 2, "gemini": {**done_, "plant": "caught"}, "claude": {**done_, "plant": "caught"}}
+asked.clear()
+c = Fake([("judge", dict(id="T1", statement=plant, verdict="Unverified", load_bearing=True, names_wrongdoing=True,
+                         about_document=False, evidence=[], note="none"))], [END])
+out4 = Path(tempfile.mkdtemp())
+compare.run(c, [{**story, "id": 2}, story], 5, out4, {"usd": 1, "stories": [half, whole]})
+got = json.loads((out4 / "results.json").read_text())["stories"]
+check("resuming repeats a recheck that did not finish, and nothing else",
+      (len(asked), len(c.calls), [(r["run"], r["claude"]["plant"]) for r in got]), (0, 2, [(2, "caught"), (1, "caught")]))
+old = {"run": 1, "gemini": {**done_, "plant": "caught", "audit_version": 1}, "claude": {**done_, "plant": "caught"}}
+compare.run(Fake(), [story], 5, out4, {"usd": 1, "stories": [old]})
+got = json.loads((out4 / "results.json").read_text())["stories"][0]
+check("an audit made the old way is redone", (len(got["gemini"]["audit"]), len(got["claude"]["audit"])), (1, 0))
+
+
+def no_audit(*a_):
+    raise agent.Stopped("spending limit")
+
+
+compare.audit = no_audit
+text = compare.run(Fake(), [story], 5, out4, {"usd": 1, "stories": [old | {"gemini": {**done_, "audit_version": 1}}, whole]})
+check("a story with missing steps is named, not counted", ("1 past stories" in text, "missing: stories 1." in text), (True, True))
+compare.gemini, compare.audit = real_gemini, real_audit
+
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
 raise SystemExit(bool(FAIL))

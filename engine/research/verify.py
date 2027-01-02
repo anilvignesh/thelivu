@@ -30,7 +30,7 @@ For each claim:
   load-bearing claim and for every claim that names a person or company in connection with wrongdoing.
 - Two outlets with one owner, or running one agency's copy, are one source. Partisan, unknown and social
   sites do not count towards two. A program does the counting.
-Then call `judge` once per claim, whatever its verdict:
+Then call `judge` once per claim, whatever its verdict, with at most four in one turn:
 - Verified: two independent sources support it, or you have read the record itself and the claim only
   says what that record states (`about_document`).
 - Allegation-only: real and attributable, but contested. Name who says it, and give the denial as
