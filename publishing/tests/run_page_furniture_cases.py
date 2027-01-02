@@ -49,6 +49,9 @@ def t_contact():
     out = prepare_for_publish("# T\n\nDrafted with AI assistance.\n\nBody cut off", "@desk")
     check("a draft that discloses only at the top still gets the contact",
           out.endswith("We correct openly — @desk.") and out.count("Drafted with AI") == 1, out)
+    once = prepare_for_publish("# T\n\nBody.\n\nSpotted an error? We correct openly — @someone. Drafted with AI assistance.", "instagram.com/desk.x")
+    check("an address with dots in it survives a second pass",
+          once.count("— instagram.com/desk.x. Drafted") == 1 and prepare_for_publish(once, "instagram.com/desk.x") == once, once)
     check("a draft with no footer gets the contact", "@desk." in prepare_for_publish("# T\n\nBody.", "@desk"))
 
 
