@@ -550,6 +550,15 @@ old = {"run": 1, "gemini": {**done_, "plant": "caught", "audit_version": 1}, "cl
 compare.run(Fake(), [story], 5, out4, {"usd": 1, "stories": [old]})
 got = json.loads((out4 / "results.json").read_text())["stories"][0]
 check("an audit made the old way is redone", (len(got["gemini"]["audit"]), len(got["claude"]["audit"])), (1, 0))
+
+
+def no_audit(*a_):
+    raise agent.Stopped("spending limit")
+
+
+compare.audit = no_audit
+text = compare.run(Fake(), [story], 5, out4, {"usd": 1, "stories": [old | {"gemini": {**done_, "audit_version": 1}}, whole]})
+check("a story with missing steps is named, not counted", ("1 past stories" in text, "missing: stories 1." in text), (True, True))
 compare.gemini, compare.audit = real_gemini, real_audit
 
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")

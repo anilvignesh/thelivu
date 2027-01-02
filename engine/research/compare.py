@@ -279,6 +279,7 @@ def run(client, stories, max_usd, out, earlier=None):
     spend = Spend(max_usd + earlier.get("usd", 0))
     spend.usd, spend.by = earlier.get("usd", 0), dict(earlier.get("by", {}))
     rows, started, stopped = [], {}, ""                     # `started`: stories with a step still missing
+    row = {}
     for r in [*earlier.get("stories", []), earlier.get("unfinished") or {}]:
         if r and all(r.get(a, {}).get("audit_version") == AUDIT and r[a].get("plant") != "unfinished" for a in ARMS):
             rows.append(r)
@@ -307,6 +308,9 @@ def run(client, stories, max_usd, out, earlier=None):
             save(stopped)
         if stopped:
             break
-    text = table(rows + list(started.values()), spend.usd, stopped)
+    text = table(rows, spend.usd, stopped)
+    left = sorted({r["run"] for r in [row, *started.values()] if r and r not in rows})
+    if left:
+        text += f"\nNot counted above, because steps are missing: stories {', '.join(map(str, left))}.\n"
     (out / "report.md").write_text(text, encoding="utf-8")
     return text
