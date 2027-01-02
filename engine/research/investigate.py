@@ -115,6 +115,11 @@ def check_evidence(store, evidence):
     return [{**e, "tier": cap_tier(e["url"], e["tier"])} for e in evidence]
 
 
+def credible(store, evidence):
+    """The supporting sources that count towards the two a claim needs (charter 4.1), grouped."""
+    return store.independent([e["url"] for e in evidence if e["stance"] == "supports" and e["tier"] <= 2])
+
+
 def investigate(client, lead, spend, web=None, model=MODEL, effort="medium"):
     store = web.store if web else Store()
     web = web or Web(client, store, spend)
@@ -139,8 +144,7 @@ def investigate(client, lead, spend, web=None, model=MODEL, effort="medium"):
             raise
         cid = id.strip() if id.strip() in claims else f"C{len(claims) + 1}"
         claims[cid] = Claim(cid, statement.strip(), bucket, bool(load_bearing), evidence, asserted_by, as_of)
-        n = len(store.independent([e["url"] for e in evidence if e["stance"] == "supports"]))
-        return f"Saved as {cid}. Independent sources supporting it: {n}."
+        return f"Saved as {cid}. Independent credible sources supporting it: {len(credible(store, evidence))}."
 
     def finish(**close):
         d.close = close
@@ -173,12 +177,12 @@ def render(d):
         if x.as_of:
             out.append(f"- As of: {x.as_of}")
         support = x.quotes("supports")
-        groups = d.store.independent([e["url"] for e in support])
+        groups = credible(d.store, x.evidence)
         out.append("- Supporting sources:")
         out += [f"  - {_cite(d.store, e)}" for e in support] or ["  - none"]
         best = min([e["tier"] for e in support], default=4)
         strength = "strong" if len(groups) > 1 and best <= 2 else "mixed" if len(groups) > 1 or best == 1 else "thin"
-        out.append(f"- Strength: {strength} ({len(groups)} independent)")
+        out.append(f"- Strength: {strength} ({len(groups)} independent credible)")
         against = x.quotes("contradicts", "response")
         out.append("- Counter-evidence or denial:" + ("" if against else " none recorded"))
         out += [f"  - {_cite(d.store, e)}" for e in against]

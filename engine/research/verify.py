@@ -10,7 +10,7 @@ from datetime import date
 
 from engine.research.agent import BOOL, STR, Stopped, arr, enum, obj, run
 from engine.research.evidence import Store, missing_figures
-from engine.research.investigate import _EVIDENCE_HELP, EVIDENCE, TIER_NAME, check_evidence
+from engine.research.investigate import _EVIDENCE_HELP, EVIDENCE, TIER_NAME, check_evidence, credible
 from engine.research.web import Web, tools
 
 MODEL = os.environ.get("THELIVU_VERIFY_MODEL", "claude-sonnet-5-6")
@@ -28,7 +28,8 @@ For each claim:
   "up to" dropped, an allocation reported as spending, and an old status given as the present one.
 - Do your own search for a correction, denial, later order or newer figure. Do this for every
   load-bearing claim and for every claim that names a person or company in connection with wrongdoing.
-- Two outlets with one owner, or running one agency's copy, are one source. A program counts them.
+- Two outlets with one owner, or running one agency's copy, are one source. Partisan, unknown and social
+  sites do not count towards two. A program does the counting.
 Then call `judge` once per claim, whatever its verdict:
 - Verified: two independent sources support it, or you have read the record itself and the claim only
   says what that record states (`about_document`).
@@ -58,7 +59,7 @@ FINISH = {
     "name": "finish",
     "description": "End the verification.",
     "input_schema": obj(framing_ok=BOOL, framing_note=STR,
-                        required={**arr(STR), "description": "what to fix, add, cut or downgrade"}),
+                        to_fix={**arr(STR), "description": "what to fix, add, cut or downgrade"}),
 }
 
 
@@ -76,7 +77,7 @@ class Report:
 def resolve(store, row):
     """Apply the source rules to one verdict. Returns the row with verdict, sources, tier and why."""
     support = [e for e in row["evidence"] if e["stance"] == "supports"]
-    sources = len(store.independent([e["url"] for e in support]))
+    sources = len(credible(store, row["evidence"]))
     tier = min([e["tier"] for e in support], default=4)
     verdict, why = row["verdict"], ""
     if verdict == "Verified":
@@ -85,7 +86,7 @@ def resolve(store, row):
         if missing:
             why = f"no supporting quotation contains {', '.join(missing)}"
         elif sources < 2 and not direct:
-            why = f"{sources} independent source(s), and two are needed"
+            why = f"{sources} independent credible source(s), and two are needed"
         elif row["names_wrongdoing"] and tier > 2:
             why = "it names someone in connection with wrongdoing without an established source"
     elif verdict == "Allegation-only":
@@ -156,7 +157,7 @@ def verify(client, spend, dossier=None, text="", web=None, model=MODEL, effort="
             "id": id, "statement": statement, "verdict": verdict, "load_bearing": bool(load_bearing),
             "names_wrongdoing": names_wrongdoing, "about_document": about_document, "evidence": evidence,
             "note": note, "asserted_by": asserted_by})
-        return f"Saved: {r['verdict']}, {r['sources']} independent source(s)." + (
+        return f"Saved: {r['verdict']}, {r['sources']} independent credible source(s)." + (
             f" Lowered because {r['why']}. Judge it again if you find better evidence." if r["why"] else "")
 
     def finish(**close):
@@ -214,7 +215,7 @@ def render(rep):
     elif rep.searches and not any(s["results"] for s in rep.searches):
         out.append("BLOCKING-REASON: Tool failure — web search returned no usable results. Re-run once "
                    "search is restored.")
-    required = list(rep.close.get("required", []))
+    required = list(rep.close.get("to_fix", []))
     if rep.close and not rep.close["framing_ok"]:
         required.insert(0, f"Framing: {rep.close['framing_note']}")
     out += ["## Required before it moves: " + ("; ".join(required) or "nothing")]

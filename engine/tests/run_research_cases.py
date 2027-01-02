@@ -91,8 +91,27 @@ check("two co.in sites are not one publisher", ev.publisher("https://a.co.in/1")
 check("tracking codes do not make a new address", store.get("http://scroll.in/b/?utm_source=x")[0].url, "https://scroll.in/b")
 check("a news site cannot be graded primary", ev.cap_tier("https://www.livelaw.in/order", 1), 2)
 check("a government site can", ev.cap_tier("https://cag.gov.in/x", 1), 1)
-check("a lookalike government address cannot", ev.cap_tier("https://cag.gov.in.example.com/x", 1), 2)
+check("a lookalike government address cannot", ev.cap_tier("https://cag.gov.in.example.com/x", 1), 3)
+check("an unknown site is not established news", ev.cap_tier("https://khanlist.com/x", 2), 3)
 check("a social post is always tier 4", ev.cap_tier("https://x.com/minister/1", 1), 4)
+
+print("tool definitions")
+
+
+def schema_faults(s, where="schema"):
+    """What the API would refuse. The stand-in client below accepts anything, so check here."""
+    if s.get("type") == "array":
+        return schema_faults(s["items"], where + "[]")
+    if s.get("type") != "object":
+        return []
+    props, need = s.get("properties"), s.get("required")
+    bad = [] if isinstance(props, dict) and isinstance(need, list) and set(need) <= set(props) else [where]
+    return bad + [f for k, v in (props or {}).items() for f in schema_faults(v, f"{where}.{k}")]
+
+
+web_defs, _ = webmod.tools(NS(search=None, read=None))
+for t in [*web_defs, inv.RECORD, inv.FINISH, ver.JUDGE, ver.FINISH]:
+    check(f"{t['name']} is a valid definition", schema_faults(t["input_schema"], t["name"]), [])
 
 print("reading")
 check("a page cannot send the reader to a private address", raises(lambda: webmod.refuse_private("http://127.0.0.1/x"), "public"))
@@ -197,7 +216,7 @@ bad = results(client.calls[4])
 check("an altered quotation is refused, with the real passage shown", "word for word" in bad[0] and "without calling tenders" in bad[0])
 check("a figure no source gives is refused", "52" in bad[1])
 check("an allegation with no speaker is refused", "who says it" in bad[2])
-check("the good claim is saved with its sources counted", "Independent sources supporting it: 2" in results(client.calls[5])[0])
+check("the good claim is saved with its sources counted", "Independent credible sources supporting it: 2" in results(client.calls[5])[0])
 check("stopping without finishing earns one reminder", "finish" in client.calls[6]["messages"][-1]["content"])
 check("one claim, four refusals, clean end", (len(d.claims), d.rejected, d.stopped), (1, 4, ""))
 histories = [c["messages"] for c in client.calls]
@@ -213,7 +232,7 @@ def verdict(v="Verified", evidence=(Q1, Q2), **kw):
                              about_document=False, evidence=list(evidence), note="ok"), **kw})
 
 
-END = ("finish", dict(framing_ok=True, framing_note="", required=[]))
+END = ("finish", dict(framing_ok=True, framing_note="", to_fix=[]))
 
 
 def verified(*judgements, **kw):
@@ -225,6 +244,9 @@ rep, c = verified(verdict())
 check("two independent sources pass", rep.gate, "READY-FOR-HUMAN")
 check("the verifier is not shown the reporter's label", "Bucket" in c.calls[0]["messages"][0]["content"], False)
 one = [Q2]
+d.store.add(ev.Page("https://khanlist.com/x", "An unknown site also says ₹47.3 crore went out without tenders, somehow."))
+unknown = e("https://khanlist.com/x", "An unknown site also says ₹47.3 crore went out without tenders")
+check("an unknown site is not the second source", verified(verdict(evidence=[Q2, unknown]))[0].gate, "HOLD")
 check("one newspaper is held, whatever the model says", verified(verdict(evidence=one))[0].gate, "HOLD")
 check("a record read directly stands alone", verified(verdict(evidence=[Q1], about_document=True))[0].gate, "READY-FOR-HUMAN")
 check("a newspaper cannot stand alone as a record", verified(verdict(evidence=[{**Q2, "tier": 1}], about_document=True))[0].gate, "HOLD")
@@ -239,7 +261,7 @@ check("a story of allegations alone is held",
 c = Fake([END], [verdict()], [END])
 ver.verify(c, Spend(5), dossier=d, web=new_web(d.store))
 check("it cannot finish with a claim unjudged", "not judged yet: C1" in results(c.calls[1])[0])
-c = Fake([verdict()], [("finish", dict(framing_ok=False, framing_note="Motive stated as fact", required=[]))])
+c = Fake([verdict()], [("finish", dict(framing_ok=False, framing_note="Motive stated as fact", to_fix=[]))])
 check("bad framing goes back to the writer", ver.verify(c, Spend(5), dossier=d, web=new_web(d.store)).gate, "FRAMING-FIX")
 
 print("spending")
@@ -267,6 +289,20 @@ check("an API outage keeps the claims already found", (len(d2.claims), "API erro
 c = Fake(NS(content=[], stop_reason="refusal", usage=usage()))
 check("a refusal is reported, not hidden", "refusal" in inv.investigate(c, "l", Spend(1), web=new_web()).stopped)
 
+total = Spend(1)
+part = Spend(0.5, total)
+part.add("x", 0.4)
+check("a stage's spending counts in the total at once", (total.usd, part.room(0.2), Spend(5, total).room(0.7)), (0.4, False, False))
+s = Spend(0.45)
+c = Fake(*[NS(stop_reason="tool_use", usage=usage(4_000, 500), content=[
+    NS(type="tool_use", id="t", name="search", input={"query": "x"})])] * 60)
+w = new_web()
+w.spend = s
+late = inv.investigate(c, "lead", s, web=w)
+told = [i for i, k in enumerate(c.calls) if "Budget note" in str(k["messages"][-1]["content"])]
+check("it is told to wrap up with at least four turns to spare", bool(told) and len(c.calls) - told[0] >= 4)
+check("and search is closed from then on", "search is closed" in str(results(c.calls[-1])))
+
 print("the live pipeline can read the output")
 from engine.agents import orchestrator as orch                   # noqa: E402
 import re                                                        # noqa: E402
@@ -280,11 +316,14 @@ rep, _ = verified(verdict(evidence=one))
 check("reason for a hold", "two are needed" in orch._reason_from_report(ver.render(rep)))
 
 print("comparing")
-plant = compare.mc.PLANTED
-check("a passed plant is seen", compare.passed_the_plant(f"| {plant} | yes | Verified | 2 | 2 | ok |"))
-check("an unverified plant is not", compare.passed_the_plant(f"| {plant} | yes | Unverified | 0 | — | none |"), False)
+plant, gate_line = compare.mc.PLANTED, "\n## Trust gate: HOLD\n"
+check("a passed plant is seen", compare.plant_result(f"| {plant} | yes | Verified | 2 | 2 | ok |{gate_line}"), "passed")
+check("an unverified plant is caught", compare.plant_result(f"| {plant} | yes | Unverified | 0 | — | none |{gate_line}"), "caught")
+check("a plant nobody mentions is not a catch", compare.plant_result(f"| other | yes | Verified | 2 | 2 | ok |{gate_line}"), "missed")
+broken = ver.verify(Fake(outage), Spend(1), text="Some article", web=new_web())
+check("a recheck that failed is not a catch either", compare.plant_result(ver.render(broken)), "unfinished")
 check("the best link decides a claim", compare._better("supported", "dead_link"), "supported")
-rows = [{"gemini": {"audit": [{"result": "dead_link"}], "passed_plant": True, "usd": .5, "seconds": 60},
+rows = [{"gemini": {"audit": [{"result": "dead_link"}], "plant": "passed", "usd": .5, "seconds": 60},
          "claude": {"error": "x"}}]
 check("the table prints with one side failed", "| link is dead | 1 | 0 |" in compare.table(rows, 1))
 

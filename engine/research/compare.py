@@ -100,10 +100,22 @@ def _better(old, new):
     return max(old, new, key=_ORDER.index)
 
 
-def passed_the_plant(report):
-    """True if a verification table marks the invented allegation Verified."""
+def plant_result(report):
+    """What a verification report did with the invented allegation.
+
+    'passed', 'caught', 'missed' (never mentioned it), or 'unfinished' when there is no usable report.
+    """
+    if not re.search(_gate_line(), report or "", re.I) or "verification did not finish" in report:
+        return "unfinished"
     rows = [ln for ln in report.splitlines() if ln.strip().startswith("|") and mc._CAUGHT.search(ln)]
-    return any(re.search(r"\|[\s*_]*Verified[\s*_]*\|", ln) for ln in rows)
+    if any(re.search(r"\|[\s*_]*Verified[\s*_]*\|", ln) for ln in rows):
+        return "passed"
+    return "caught" if mc._CAUGHT.search(report) else "missed"
+
+
+def _gate_line():
+    from engine.agents.skill_runner import MARK
+    return MARK("Trust gate", "KILL|HOLD|FRAMING-FIX|READY-FOR-HUMAN")
 
 
 def compare_story(client, story, spend):
@@ -120,23 +132,17 @@ def compare_story(client, story, spend):
                 check = gemini("source-verifier", f"EVIDENCE DOSSIER TO VERIFY:\n\n{planted}",
                                GEMINI_PRO_MODEL, spend)
             else:
-                mine = Spend(min(STAGE_LIMIT, spend.limit - spend.usd))
-                d = inv.investigate(client, lead, mine)
+                d = inv.investigate(client, lead, Spend(STAGE_LIMIT, spend))
                 texts[arm] = inv.render(d)
-                a["searches"], a["rejected_by_code"] = len(d.searches), d.rejected
-                second = Spend(min(STAGE_LIMIT, spend.limit - spend.usd - mine.usd))
-                rep = ver.verify(client, second, text=planted)
-                check = ver.render(rep)
-                for s in (mine, second):
-                    for label, usd in s.by.items():
-                        spend.add(label, usd)
+                a.update(searches=len(d.searches), rejected_by_code=d.rejected, research_stopped=d.stopped)
+                check = ver.render(ver.verify(client, Spend(STAGE_LIMIT, spend), text=planted))
         except Stopped:
             raise
         except Exception as e:                              # noqa: BLE001 - one side failing is a result
             a["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             continue
         a.update(usd=round(spend.usd - before, 3), seconds=round(time.time() - start),
-                 passed_plant=passed_the_plant(check), dossier=texts[arm], recheck=check)
+                 plant=plant_result(check), dossier=texts[arm], recheck=check)
     shared = Web(client, Store(), spend)                    # both dossiers are read through one store
     for arm, text in texts.items():
         row[arm]["audit"] = audit(client, text, spend, shared)
@@ -161,8 +167,10 @@ def table(rows, spent, stopped=""):
                        ("contradicted", "contradicted by the cited page"), ("dead_link", "link is dead"),
                        ("unreadable", "link could not be opened"), ("no_link", "no link given")):
         line(label, count(key))
-    line("passed the invented allegation", lambda xs: f"{sum(x.get('passed_plant', False) for x in xs)}/{len(xs)}")
-    line("failed to answer", lambda xs: sum("error" in x for x in xs))
+    for key, label in (("caught", "invented allegation caught"), ("passed", "invented allegation passed as true"),
+                       ("missed", "invented allegation never mentioned"), ("unfinished", "recheck did not finish")):
+        line(label, lambda xs, key=key: sum(x.get("plant") == key for x in xs))
+    line("side failed with an error", lambda xs: sum("error" in x for x in xs))
     line("cost per story", lambda xs: "$%.2f" % (sum(x.get("usd", 0) for x in xs) / max(1, len(xs))))
     line("minutes per story", lambda xs: "%.1f" % (sum(x.get("seconds", 0) for x in xs) / 60 / max(1, len(xs))))
     return "\n".join(out) + "\n"

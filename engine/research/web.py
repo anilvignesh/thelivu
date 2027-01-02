@@ -155,6 +155,8 @@ class Web:
         query = (query or "").strip()
         if not query:
             raise ValueError("empty query")
+        if self.spend.closing:
+            raise ValueError("search is closed because the budget is nearly used. Work with what you have")
         rows, usd = self._search(query, days) if self._search else self._claude_search(query, days)
         self.spend.add(f"search:{self.name}", usd)
         self.searches.append({"query": query, "results": len(rows)})

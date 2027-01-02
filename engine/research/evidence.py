@@ -78,6 +78,22 @@ _OWNER_OF = {d: owner for owner, ds in OWNERS.items() for d in ds.split()}
 # is the strict way to be wrong: the claim then needs a second source instead of passing alone.
 PRIMARY = ("gov.in nic.in gov.uk gov europa.eu rbi.org.in sebi.gov.in sansad.in cag.gov.in eci.gov.in "
            "nseindia.com bseindia.com un.org who.int worldbank.org imf.org").split()
+# Outlets with editors and a corrections record, and the agencies. Anything not listed here or above
+# is graded 3 at best: it can be quoted, but it is not one of the two credible sources a claim needs.
+ESTABLISHED = set(_OWNER_OF) | set("""
+    newindianexpress.com scroll.in thewire.in thenewsminute.com newslaundry.com theprint.in thequint.com
+    livelaw.in barandbench.com indiaspend.com downtoearth.org.in mongabay.com article-14.com caravanmagazine.in
+    reporters-collective.in factly.in altnews.in boomlive.in newschecker.in newsmeter.in medianama.com the-ken.com
+    business-standard.com outlookindia.com tribuneindia.com thestatesman.com assamtribune.com thefederal.com
+    sentinelassam.com eastmojo.com freepressjournal.in deccanchronicle.com telanganatoday.com thehansindia.com
+    siasat.com dtnext.in lokmat.com esakal.com pudhari.news sakshi.com eenadu.net dinamalar.com dinamani.com
+    hindutamil.in mathrubhumi.com madhyamam.com madhyamamonline.com keralakaumudi.com deepika.com mediaoneonline.com
+    asianetnews.com reporterlive.com amarujala.com prabhatkhabar.com patrika.com punjabkesari.in ptinews.com
+    aninews.in uniindia.com prsindia.org adrindia.org myneta.info epw.in supremecourtobserver.in
+    reuters.com apnews.com afp.com bbc.com bbc.co.uk theguardian.com nytimes.com washingtonpost.com ft.com
+    bloomberg.com economist.com wsj.com aljazeera.com dw.com cnn.com npr.org time.com thediplomat.com nature.com
+    science.org thelancet.com bmj.com propublica.org icij.org occrp.org bellingcat.com hrw.org amnesty.org
+""".split())
 SOCIAL = ("x.com twitter.com facebook.com instagram.com youtube.com reddit.com t.me telegram.me "
           "quora.com threads.net medium.com substack.com blogspot.com wordpress.com").split()
 _TWO_PART = {"co", "com", "org", "net", "gov", "nic", "ac", "edu", "res"}
@@ -112,9 +128,9 @@ def cap_tier(url, claimed):
     tier = claimed if claimed in (1, 2, 3, 4) else 4
     if _under(h, SOCIAL):
         return 4
-    if tier == 1 and not _under(h, PRIMARY):
-        return 2
-    return tier
+    if _under(h, PRIMARY):
+        return tier
+    return max(tier, 2 if _under(h, ESTABLISHED) else 3)
 
 
 _WIRES = {

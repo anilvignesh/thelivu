@@ -2,7 +2,7 @@
 
 Takes a lead, researches it, then verifies it, using Claude. It is meant to replace Gemini's
 `news-investigator` and `source-verifier` jobs if it proves better. **It is not connected to the live
-pipeline, and no paid run has been made yet.**
+pipeline.** `compare` measures whether it is better.
 
 ```
 python -m engine.research story "the lead"                       # shows the likely cost, runs nothing
@@ -26,7 +26,7 @@ exists or says what is claimed, and that has gone wrong before: one piece cited 
 | A quotation must be on the page it names, word for word | `evidence.Page.has` |
 | Every figure in a claim must be in one of its quotations | `evidence.missing_figures` |
 | One owner, one agency story or copied text counts as one source | `evidence.Store.independent` |
-| Only official sites can be graded primary; social posts never count for more than tier 4 | `evidence.cap_tier` |
+| Only official sites can be graded primary, and only listed outlets count towards the two sources a claim needs | `evidence.cap_tier` |
 | The gate (KILL, HOLD, FRAMING-FIX, READY-FOR-HUMAN) is worked out from the evidence, not written by the model | `verify.gate` |
 | A run that is cut short, or skips a claim, is a HOLD | `verify.gate` |
 
@@ -65,8 +65,8 @@ their documentation and have not been called yet.
 
 ## Known limits
 
-- Ownership groups in `evidence.OWNERS` are a hand-written list. An owner missing from it means two sister
-  outlets count as two sources.
+- `evidence.OWNERS` and `evidence.ESTABLISHED` are hand-written lists. An owner missing from the first means
+  two sister outlets count as two sources. A sound outlet missing from the second means a claim is held.
 - Many `.gov.in` sites refuse foreign addresses. The tool then tries Claude's fetcher, then the search
   index's extract, and the dossier marks an extract as one. It does not work around robots.txt or a CAPTCHA.
 - The lead-finding jobs (`story-scout`, `beat-monitor`, `story-tracker`, `source-scout`) are not covered yet.

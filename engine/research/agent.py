@@ -23,14 +23,19 @@ class Stopped(RuntimeError):
 
 
 class Spend:
-    def __init__(self, limit_usd):
-        self.limit, self.usd, self.by = limit_usd, 0.0, {}
+    """What has been spent against a limit. A stage's spend also counts against its `parent`."""
+
+    def __init__(self, limit_usd, parent=None):
+        self.limit, self.usd, self.by, self.parent = limit_usd, 0.0, {}, parent
+        self.closing = False                                # true once it is time to wrap up
         self._lock = threading.Lock()
 
     def add(self, label, usd):
         with self._lock:
             self.usd += usd
             self.by[label] = round(self.by.get(label, 0) + usd, 6)
+        if self.parent:
+            self.parent.add(label, usd)
 
     def tokens(self, model, usage):
         fresh, out, read = PRICE[model]
@@ -43,11 +48,7 @@ class Spend:
             + size["cache_read_input_tokens"] * read + size["output_tokens"] * out) / 1e6)
 
     def room(self, worst):
-        return self.usd + worst <= self.limit
-
-    @property
-    def nearly_gone(self):
-        return self.usd >= self.limit * 0.7
+        return self.usd + worst <= self.limit and (not self.parent or self.parent.room(worst))
 
 
 def text_of(response):
@@ -55,7 +56,7 @@ def text_of(response):
 
 
 def run(client, model, effort, system, user, tools, handlers, spend, *,
-        done, max_turns=40, max_tokens=12_000):
+        done, max_turns=40, max_tokens=8_000):
     """Drive one conversation until `done()` is true or the model stops calling tools.
 
     `handlers[name](**input)` returns the tool's text, or raises ValueError with a correction
@@ -64,11 +65,12 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
     """
     messages = [{"role": "user", "content": user}]
     fresh, out, _ = PRICE[model]
-    warned = nudged = False
+    nudged = False
     last_in = (len(system) + len(user)) / 3
     for _ in range(max_turns):
         # The most the next call can cost, if nothing is read from the cache.
-        if not spend.room((last_in * fresh * 1.25 + max_tokens * out) / 1e6):
+        worst = (last_in * fresh * 1.25 + max_tokens * out) / 1e6
+        if not spend.room(worst):
             raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
         try:
             r = client.messages.create(
@@ -97,10 +99,11 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
         for r_ in results:
             last_in += len(r_["content"]) / 3
         content = list(results)
-        if spend.nearly_gone and not warned:
-            warned = True
+        # Warn while there is still money for several ordinary turns, which cost far less than the worst case.
+        if not spend.closing and not spend.room(worst * 2.5):
+            spend.closing = True
             content.append({"type": "text", "text": "Budget note from the operator: most of the budget is "
-                            "used. Stop searching. Record what the evidence already supports, list the "
+                            "used and search is now closed. Record what the evidence already supports, list the "
                             "rest as gaps, and call `finish`."})
         messages.append({"role": "user", "content": content})
         if done():
@@ -136,8 +139,8 @@ def ask_json(client, model, prompt, schema, spend, *, effort="low", max_tokens=8
         return None
 
 
-def obj(required=None, **props):
-    """A JSON schema object. Every field is required unless `required` says otherwise."""
+def obj(required=None, /, **props):
+    """A JSON schema object. Every field is required unless a list of required names comes first."""
     return {"type": "object", "properties": props, "additionalProperties": False,
             "required": list(props) if required is None else required}
 

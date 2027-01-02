@@ -1,7 +1,7 @@
 """python -m engine.research <command>
 
   story "the lead"            research and verify one lead
-  check article.md            verify a finished text
+  check article.md            verify a finished text, or a saved evidence.json again
   compare --runs 561,564      Gemini against this tool on past stories
 
 Each command prints what it may cost and does nothing else until you add --max-usd.
@@ -72,10 +72,7 @@ def main(argv=None):
     if a.command == "story":
         d = folder(a.what)
         # The verifier must always have money left, so the investigator gets at most 60%.
-        first = Spend(a.max_usd * 0.6)
-        dossier = inv.investigate(client, a.what, first)
-        for label, usd in first.by.items():
-            spend.add(label, usd)
+        dossier = inv.investigate(client, a.what, Spend(a.max_usd * 0.6, spend))
         (d / "dossier.md").write_text(inv.render(dossier), encoding="utf-8")
         (d / "evidence.json").write_text(json.dumps(dossier.as_dict(), ensure_ascii=False, indent=1),
                                          encoding="utf-8")
@@ -83,8 +80,14 @@ def main(argv=None):
     else:
         text = Path(a.what).read_text(encoding="utf-8")
         d = folder(Path(a.what).stem)
-        rep = ver.verify(client, spend, text=text)
+        if a.what.endswith(".json"):                        # a saved evidence.json: verify that dossier again
+            dossier = inv.Dossier.from_dict(json.loads(text))
+            rep = ver.verify(client, spend, dossier=dossier, web=Web(client, dossier.store, spend))
+        else:
+            rep = ver.verify(client, spend, text=text)
     (d / "verification.md").write_text(ver.render(rep), encoding="utf-8")
+    if rep.stopped:
+        print(f"DID NOT FINISH: {rep.stopped}")
     print(f"gate: {rep.gate}\nspent: ${spend.usd:.2f} {spend.by}\n{d}")
 
 
