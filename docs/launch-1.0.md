@@ -14,6 +14,10 @@ Once the time has passed:
 - Every story keeps its one address. An old story opens in the old design, with today's text and corrections.
 - Stories that were taken down appear in neither.
 
+Use exactly the format `YYYY-MM-DD HH:MM:SS`. Anything else leaves the launch off and logs an error, so open `/beta` once the
+time has passed. Publishing an old story again after the launch moves it to the 1.0 side, because its latest publication
+date decides.
+
 To undo the launch, empty `THELIVU_LAUNCH_AT`.
 
 The old design is in `publishing/beta/` and is frozen. Its old claims ("Every claim verified before it reaches you") were
