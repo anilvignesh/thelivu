@@ -41,7 +41,10 @@ const mono = (s, x, y, size, color, align = 'left', alpha = 1, sp = 3) => {
   ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fillText(s, x, y); ctx.restore();
 };
 // Indian digit grouping, as the audit prints it: 4,67,682
-const inr = (n) => { const s = String(Math.round(n)); if (s.length <= 3) return s; const h = s.slice(-3); let r = s.slice(0, -3), o = ''; while (r.length > 2) { o = ',' + r.slice(-2) + o; r = r.slice(0, -2); } return r + o + ',' + h; };
+// digits after the point that a value was declared with (6.37 -> 2): a scene never draws a declared figure with fewer, or 6.37 reads as 6
+const places = (v) => (String(v).split('.')[1] || '').length;
+const commas = (s, re) => { const [whole, part] = s.split('.'); return whole.replace(re, ',') + (part ? '.' + part : ''); };
+const inr = (n, dp = 0) => commas(n.toFixed(dp), /\B(?=(\d\d)*\d{3}$)/g);
 // word-wrapped lines of `str` within maxW at `size`
 function wrapLines(str, maxW, size, bold = false, font = SERIF) {
   ctx.save(); ctx.font = `${bold ? '700 ' : ''}${size}px ${font}`;
@@ -236,11 +239,11 @@ SCENE.compare = (e) => {
   fillAll(INK); heads(e);
   const mx = Math.max(num(d.a.value), num(d.b.value));
   [[d.a, ay, GOLD, 0], [d.b, by, LATE, 1]].forEach(([it, y, col, k]) => {
-    const t = itemT(e, it.cue, k, 2), p = runS(t, 1.4), v = num(it.value) * p;
+    const t = itemT(e, it.cue, k, 2), p = runS(t, 1.4), v = num(it.value) * p, dec = Math.max(d.decimals ?? 0, places(num(it.value)));
     fade(it.label, x0, y - hh / 2 - 22, 38, runS(t - 0.2, 0.5), DIM);
     ctx.save(); ctx.fillStyle = rgbaM(col, 0.34); ctx.strokeStyle = col; ctx.lineWidth = 4;
     const w = Math.max(2, bw * v / mx); ctx.fillRect(x0, y - hh / 2, w, hh); ctx.strokeRect(x0, y - hh / 2, w, hh); ctx.restore();
-    if (p > 0.01) mText((d.fmt === 'inr' ? inr(v) : Math.round(v)) + (d.unit || ''), Math.min(x0 + Math.max(2, bw * v / mx) + 20, 1800 - 330), y + 22, 66, { color: col, align: 'left', bold: true, font: SERIF, alpha: runS(t, 0.3) });
+    if (p > 0.01) mText((d.fmt === 'inr' ? inr(v, dec) : v.toFixed(dec)) + (d.unit || ''), Math.min(x0 + Math.max(2, bw * v / mx) + 20, 1800 - 330), y + 22, 66, { color: col, align: 'left', bold: true, font: SERIF, alpha: runS(t, 0.3) });
   });
   if (d.derived) {                           // the change between the bars, drawn only when the story labels it as derived
     const dp = runS(HIT, 0.6), pc = Math.round(Math.abs(1 - num(d.b.value) / num(d.a.value)) * 100), down = num(d.b.value) < num(d.a.value);
@@ -255,7 +258,7 @@ SCENE.share = (e) => {
   const d = e.beat.data, t = itemT(e, d.cue, 0, 1), sp = 56, x0 = 120 + 22, y0 = 560, col = d.color === 'gold' ? GOLD : LATE;
   fillAll(INK); heads(e);
   const v = keysM([[t, 0], [t + 1.8, num(d.value)]]);
-  onBlock(v.toFixed(d.decimals ?? 0) + '%', CX, 470, 110, d.color === 'gold' ? 'real' : 'late', runS(t - 0.1, 0.4), true);
+  onBlock(v.toFixed(Math.max(d.decimals ?? 0, places(num(d.value)))) + '%', CX, 470, 110, d.color === 'gold' ? 'real' : 'late', runS(t - 0.1, 0.4), true);
   for (let i = 0; i < 100; i++) {
     const on = clamp(v - i), cx = x0 + (i % 20) * sp, cy = y0 + Math.floor(i / 20) * sp;
     ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2);
@@ -270,7 +273,7 @@ SCENE.figure = (e) => {
   const d = e.beat.data, t = itemT(e, d.cue, 0, 1);
   fillAll(INK); heads(e);
   const yr = !d.prefix && !d.suffix && !d.decimals && Number.isInteger(num(d.value)) && num(d.value) >= 1900 && num(d.value) <= 2100;   // a year is a label, not a quantity: no comma, no count-up
-  const v = yr ? num(d.value) : keysM([[t, 0], [t + 1.8, num(d.value)]]), s = (d.prefix || '') + (yr ? String(num(d.value)) : v.toFixed(d.decimals ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')) + (d.suffix || '');
+  const v = yr ? num(d.value) : keysM([[t, 0], [t + 1.8, num(d.value)]]), s = (d.prefix || '') + (yr ? String(num(d.value)) : commas(v.toFixed(Math.max(d.decimals ?? 0, places(num(d.value)))), /\B(?=(\d{3})+$)/g)) + (d.suffix || '');
   onBlock(s, CX, 560, 190, d.color === 'gold' ? 'real' : 'late', runS(t - 0.1, 0.4), true);
   wrapLines(d.label, 1400, 50).forEach((r, i) => fade(r, 120, 700 + i * 64, 50, runS(t + 1.6, 0.8), CREAM, { align: 'left' }));
   furniture();
@@ -311,9 +314,9 @@ SCENE.signoff = (e) => {
   fillAll(LOGO_INK);
   const lp = runS(e.t0 - 0.3, 0.4), size = 400 * (1 + 0.05 * u);
   ctx.save(); ctx.globalAlpha = lp; ctx.drawImage(ASSETS['logo.png'], CX - size / 2, 380 - size / 2, size, size); ctx.restore();
-  line('Fact-checked stories.', CX, 700, 44, runS(e.t0 + 0.7, 0.8), CREAM);
-  line('Every claim checked', CX, 760, 44, runS(e.t0 + 0.9, 0.8), CREAM);
-  line('against its sources.', CX, 820, 44, runS(e.t0 + 1.1, 0.8), CREAM);
+  line('Public records,', CX, 700, 44, runS(e.t0 + 0.7, 0.8), CREAM);
+  line('explained, with the', CX, 760, 44, runS(e.t0 + 0.9, 0.8), CREAM);
+  line('sources named.', CX, 820, 44, runS(e.t0 + 1.1, 0.8), CREAM);
   mono('thelivu.up.railway.app', CX, 910, 32, GOLD, 'center', runS(e.t0 + 1.5, 0.8), 2);
 };
 

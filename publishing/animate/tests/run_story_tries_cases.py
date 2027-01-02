@@ -11,6 +11,7 @@ import types
 import anthropic
 import httpx
 
+from engine.distribution import worth
 from publishing.animate import articles, auto
 
 _fails = []
@@ -68,6 +69,9 @@ def verifier_case():
 
 
 def main():
+    worth.verdict = lambda *a, **k: (True, "")                   # whether a story matters is engine/tests/run_worth_cases.py
+    auto.findings_for = lambda sha: []; auto.published = lambda sha: ""
+    articles.load = lambda run_id, limit=None: {"headline": "h", "about": "h", "passages": []}
     cases(auto, "animate_doc_", [(1, 1.0, "aaa", "Report A", "cag-kerala"), (1, 0.5, "bbb", "Report B", "cag-goa")])
     cases(articles, "animate_run_", [11, 12])
     verifier_case()

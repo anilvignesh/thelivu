@@ -38,7 +38,7 @@ def check(name, got, want=True):
 posted, notices, link_status = [], [], {}
 publish._post_html = lambda html: posted.append(html) or [len(posted)]
 publish._post_plain = lambda text: posted.append(text) or [len(posted)]
-sweep._notify_safe = notices.append
+sweep._notify_safe = lambda text, now=False: notices.append(text)
 sweep.content_safety.check = lambda text: None
 linkcheck.check_url = lambda url, timeout=20: link_status.get(url, (linkcheck.LIVE, 200))
 

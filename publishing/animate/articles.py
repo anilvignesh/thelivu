@@ -19,6 +19,7 @@ import json
 import re
 import sys
 
+from engine.distribution import worth
 from publishing.animate import auto, factcheck
 from publishing.animate.auto import _kv, _db, _tries, log
 
@@ -72,12 +73,12 @@ def split_article(draft, limit=None):
 
 def load(run_id, limit=None):
     conn = _db(); cur = conn.cursor()
-    cur.execute("select draft_text, verification_report, slug from pipeline_runs where id = %s", (run_id,))
+    cur.execute("select draft_text, verification_report, slug, throughline from pipeline_runs where id = %s", (run_id,))
     row = cur.fetchone(); conn.close()
     if not row:
         raise ValueError(f"no run {run_id}")
     headline, passages = split_article(row[0], limit)
-    return dict(headline=headline, passages=passages, report=row[1] or "", slug=row[2])
+    return dict(headline=headline, about=headline or row[3] or "", passages=passages, report=row[1] or "", slug=row[2])
 
 
 def rows_for(run_id, limit=None):
@@ -95,8 +96,10 @@ def candidates(limit=5):
           and not exists (select 1 from reels x where x.run_id = r.id)
         order by r.id desc""")
     ids = [r[0] for r in cur.fetchall()]
-    cur.execute("select key, value from kv_store where key like 'animate_run_%%'")
-    done = {k for k, v in cur.fetchall() if not str(v).startswith("rejected") or _tries(v) >= auto.MAX_TRIES}
+    cur.execute("select key, value from kv_store where key like 'animate_run_%%' or key like 'worth_run_%%'")
+    kept = dict(cur.fetchall())
+    done = {k for k, v in kept.items() if k.startswith("animate_") and (not str(v).startswith("rejected") or _tries(v) >= auto.MAX_TRIES)}
+    done |= {k.replace("worth_", "animate_", 1) for k, v in kept.items() if k.startswith("worth_") and worth.standing(v) is False}
     conn.close()
     return [i for i in ids if f"animate_run_{i}" not in done][:limit]     # includes runs the old reel worker parked: it gave up on them
 
@@ -127,7 +130,7 @@ def author(run_id, a, feedback=None, prev=None):
     story = auto._json(auto._ask(_RULES, user, max_tokens=6000))
     story.pop("doc_sha256", None); story.pop("approved", None)
     story["run_id"] = run_id
-    story["source"] = {"publisher": "Thelivu", "title": a["headline"], "report": "Claims checked against primary sources", "place": "Sources in bio"}
+    story["source"] = {"publisher": "Thelivu", "title": a["headline"], "report": "Sources named in the story", "place": "Sources in bio"}
     return story
 
 
@@ -189,13 +192,25 @@ def run(dry=False, max_stories=1):
         if tries >= auto.MAX_PASSES_PER_DAY:
             log.info("already ran %s authoring passes today without a story, stopping for the day", tries); return 0
         _kv(f"animate_article_tries_{today}", str(tries + 1))
-    made = 0
+    made, paid = 0, False
     for run_id in found:
         if made >= max_stories:
             break
         log.info("article candidate run %s", run_id)
         try:
+            a = load(run_id)
+            ok, why = worth.verdict(f"worth_run_{run_id}", a["about"], a["passages"])
+            if not ok:                                        # a decision, not a fault: candidates() leaves it out while the verdict stands
+                log.info("no reel: %s", why); continue
+            paid = True
             story = attempt(run_id)
+        except worth.BadAnswer as e:                           # not this story's fault: asked about again tomorrow
+            log.warning("no verdict today: %s", e); continue
+        except worth.Unavailable as e:
+            log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
+            if not dry and not paid:
+                _kv(f"animate_article_tries_{today}", str(tries))           # an outage does not use up one of today's passes
+            break
         except auto.ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
             log.error("stopping this pass, the writing model is unavailable: %s", e)
             break
@@ -209,6 +224,7 @@ def run(dry=False, max_stories=1):
         (folder / "assets").mkdir(parents=True, exist_ok=True)
         auto.make_image(story, folder)
         story["approved"] = True
+        story["worth"] = why                                   # shown with the reel in Telegram
         (folder / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False) + "\n")
         _kv(f"animate_run_{run_id}", f"authored: {story['name']}"); _kv("animate_article_last", today)
         log.info("wrote %s", folder / "story.json"); made += 1

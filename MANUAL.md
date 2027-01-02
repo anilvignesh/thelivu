@@ -30,12 +30,12 @@ Lead Queue (7-day rolling, deduplicated)
     ↓ Telegraph Instant View + Telegram channel post
 ```
 
-Two AI providers. No cross-engine fallback:
+Two AI providers:
 - **Gemini 2.5 Flash** — research and investigation (news-investigator, beat-monitor, story-scout, story-tracker, source-scout)
 - **Gemini 2.5 Pro** — verification (source-verifier — highest-stakes stage, needs adversarial reasoning)
 - **Claude Sonnet** — judgment, writing, gates (everything else)
 
-If Gemini goes down, research pauses. If Claude goes down, writing pauses. Leads stay queued and resume automatically when the provider is back.
+If Gemini runs out of quota, research and verification run on Claude with web search until it is back (`THELIVU_GEMINI_BACKUP=0` turns this off). If Gemini is briefly down, research pauses. If Claude goes down, writing pauses. Leads stay queued and resume automatically when the provider is back.
 
 ---
 
@@ -50,25 +50,24 @@ Both auto-deploy when you push to GitHub `main`.
 
 ---
 
-## The Telegram card (heads-up, not a gate)
+## What Telegram sends you
 
-Every story that clears the trust gate lands in your Telegram draft chat as a card:
+One summary a day at 8pm IST (`/setcost HH:MM` changes the time): what is waiting on you, what went out, what is
+not working, and the spend. `shared/daily_summary.py` builds it.
 
-```
-📰 New story ready — run #42
+A message of its own arrives only for:
 
-[Article headline]
+- a reel or long video to watch, with its buttons (one that will post itself arrives without a sound)
+- a story that published carrying a legal or content-safety flag
+- something only you can fix: an empty account, a rejected key, an expired Instagram or YouTube login, a job that has
+  been failing for six hours, an engine that has stopped
+- the result of something you asked for: `/topic`, `/dig`, `/remake`, a re-check
 
-▸ Read the draft    [Telegram Instant View link]
+Everything else is kept in the command center. New stories publish themselves, so they have no card.
 
-[✓ Approve]  [✗ Kill]  [⏸ Hold]
-```
-
-- **Approve** → posts to @thelivu channel immediately (Telegraph + teaser) — same as what happens automatically if you don't act
-- **Kill** → discards the story permanently — use this to stop the autopublish sweep from posting it
-- **Hold** → pauses it; the agent will auto-recheck after 3 days, or you can tap Re-check
-
-If the draft has a legal flag (LEGAL-FLAG: YES in the reviewer's output), the card still shows a red ⚠️ warning — but it no longer blocks anything. It publishes on the same autopublish sweep as everything else; the warning is informational only, so you know to check it after the fact if you want to.
+`/inbox` goes through everything waiting on you, one card at a time. It can also clear old items together: it
+lists them first, clears them on a second tap, and offers an undo. Old messages in the chat can be deleted, because
+the inbox is read from the database and not from the chat.
 
 ---
 
@@ -128,14 +127,14 @@ for the design.
 
 | Command | What it does |
 |---------|-------------|
-| `/pending` | Everything waiting on your decision (drafts, carousels, held, proposals) in one card |
+| `/inbox` (or `/pending`) | Everything waiting on you, one card at a time, with a way to clear old items together |
 | `/help` | Legend: what each card type means + key commands |
 | `/status` | Pipeline health: active agents, ghost count, stuck topics, latest run |
 | `/queue` | What's queued: owner topics + last 5 pipeline runs + next cycle timing |
 | `/leads` | Peek at the current lead queue (up to 10 leads) |
 | `/stats` | Lifetime stats: publish rate, kill rate, top sources, avg tokens/story |
 | `/cost` | Token spend breakdown by model for today / this month / all time |
-| `/setcost HH:MM` | Change the daily cost report time (UTC, default 14:30 = 8pm IST) |
+| `/setcost HH:MM` | Change the daily summary time (UTC, default 14:30 = 8pm IST) |
 
 ### Admin / recovery
 
@@ -311,7 +310,7 @@ Edit via git for richer entries (why_under_told, primary_records, RTIs, etc.).
 | Claude Sonnet 4.6 | Everything else | $3.00/MTok | $15.00/MTok |
 
 Typical story cost: ₹15–40 depending on investigation depth and revision cycles.
-Daily cost report arrives at 8pm IST (change with `/setcost`).
+The daily summary at 8pm IST carries the spend (change the time with `/setcost`).
 
 ---
 
@@ -341,7 +340,7 @@ Daily cost report arrives at 8pm IST (change with `/setcost`).
 | `last_cycle_at` | orchestrator | run.py, /queue | Track cycle timing |
 | `last_scout_at` | orchestrator | run.py | Weekly scout scheduling |
 | `latest_scout_brief` | story-scout | bot.py | "Investigate now" button payload |
-| `cost_report_utc` | `/setcost` | run.py | Daily report time (HH:MM) |
+| `cost_report_utc` | `/setcost` | run.py | Daily summary time (HH:MM) |
 | `check_interval_hours` | `/setinterval` | run.py | RSS cycle interval |
 | `last_auto_recheck_at` | run.py | run.py | Daily auto-recheck of held stories |
 

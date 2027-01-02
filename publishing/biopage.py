@@ -3,10 +3,11 @@
 Every slide footer says "Thelivu · link in bio" — this is that page: the
 published Telegraph articles plus any pinned evergreen links (channel, about),
 served by publishing/fileserver.py at / and /bio. Self-contained HTML (inline
-CSS, no external assets) because it opens inside Instagram's in-app browser;
-palette mirrors the slide renderer in publishing/slides.py.
+CSS, same-origin fonts) because it opens inside Instagram's in-app browser.
 """
 import html
+
+from publishing.sitestyle import BASE_CSS, footer, header
 
 _PAGE = """<!DOCTYPE html>
 <html lang="en">
@@ -14,63 +15,24 @@ _PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thelivu</title>
+<link rel="icon" type="image/png" href="/static/icon.png">
 <style>
-  :root {{
-    --bg: #E6DCC3; --fg: #1B1710; --accent: #8C2A1B; --line: rgba(27,23,16,.25);
-  }}
-  @media (prefers-color-scheme: dark) {{
-    :root {{ --bg: #17140D; --fg: #E9E0C8; --accent: #D2AA6D; --line: rgba(233,224,200,.25); }}
-  }}
-  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-  body {{
-    background: var(--bg); color: var(--fg);
-    font-family: Georgia, 'Times New Roman', serif;
-    max-width: 34rem; margin: 0 auto; padding: 2.5rem 1.25rem 3rem;
-  }}
-  header {{ text-align: center; margin-bottom: 2rem; }}
-  h1 {{
-    font-family: 'DejaVu Sans Mono', ui-monospace, monospace;
-    font-size: 1.6rem; letter-spacing: .35em; text-indent: .35em;
-    text-transform: uppercase;
-  }}
-  .rule {{
-    border: none; border-top: 2px dashed var(--accent);
-    margin: 1rem auto; width: 6rem;
-  }}
-  .tagline {{ font-style: italic; font-size: .95rem; opacity: .8; }}
-  .channel {{
-    display: inline-block; margin-top: .6rem;
-    font-family: 'DejaVu Sans Mono', ui-monospace, monospace;
-    font-size: .9rem; color: var(--accent); text-decoration: none;
-    border-bottom: 1px dashed var(--accent); padding-bottom: .1rem;
-  }}
-  ul {{ list-style: none; }}
-  li {{ margin-bottom: .8rem; }}
-  a.link {{
-    display: block; padding: 1rem 1.1rem;
-    border: 2px solid var(--line); color: var(--fg);
-    text-decoration: none; font-size: 1.05rem; line-height: 1.4;
-  }}
-  a.link:hover {{ border-color: var(--accent); }}
-  li.pinned a.link {{ border-color: var(--accent); }}
-  li.pinned a.link::before {{
-    content: "★ "; color: var(--accent); font-size: .85em;
-  }}
-  .empty {{ text-align: center; font-style: italic; opacity: .7; padding: 2rem 0; }}
-  footer {{
-    margin-top: 2.5rem; text-align: center; font-size: .8rem; opacity: .6;
-    font-family: 'DejaVu Sans Mono', ui-monospace, monospace;
-  }}
+{base_css}
+  .band .channel {{ display: inline-block; margin-top: 1rem; font-weight: 800; }}
+  main ul {{ list-style: none; }}
+  a.link {{ display: block; padding: 1.3rem var(--gutter); border-bottom: 1px solid var(--rule); text-decoration: none; font-weight: 800; font-size: 1.5rem;
+    line-height: 1.1; letter-spacing: -.025em; }}
+  li.pinned a.link {{ text-decoration: underline; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; }}
+  .empty {{ padding: 3rem var(--gutter); }}
 </style>
 </head>
-<body>
-<header>
-  <h1>Thelivu</h1>
-  <hr class="rule">
-  <p class="tagline">Verification-first &middot; AI-assisted</p>{channel_line}
-</header>
+<body class="night">
+{header}
+<div class="band"><h1 class="t-m pool">Read the evidence</h1>{channel_line}</div>
+<main>
 {body}
-<footer>every story fact-checked before it reaches you</footer>
+</main>
+{footer}
 </body>
 </html>
 """
@@ -99,4 +61,4 @@ def render(links, channel_url=""):
         body = '<p class="empty">First stories coming soon.</p>'
     else:
         body = "<ul>\n" + "\n".join(items) + "\n</ul>"
-    return _PAGE.format(body=body, channel_line=channel_line)
+    return _PAGE.format(body=body, channel_line=channel_line, base_css=BASE_CSS, header=header(), footer=footer())

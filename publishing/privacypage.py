@@ -6,6 +6,7 @@ scope for "In production" status (see docs/HANDOFF.md §4a). Static content —
 this describes data practices, not per-request data, so unlike the other
 pages here it doesn't need a DB read. Same house style as biopage.py.
 """
+from publishing.sitestyle import BASE_CSS, footer, header, nice_date
 from shared.config import CONTACT_HANDLE
 
 _PAGE = """<!DOCTYPE html>
@@ -14,52 +15,17 @@ _PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy — Thelivu</title>
+<link rel="icon" type="image/png" href="/static/icon.png">
 <style>
-  :root {{
-    --bg: #E6DCC3; --fg: #1B1710; --accent: #8C2A1B; --line: rgba(27,23,16,.25);
-  }}
-  @media (prefers-color-scheme: dark) {{
-    :root {{ --bg: #17140D; --fg: #E9E0C8; --accent: #D2AA6D; --line: rgba(233,224,200,.25); }}
-  }}
-  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-  body {{
-    background: var(--bg); color: var(--fg);
-    font-family: Georgia, 'Times New Roman', serif;
-    max-width: 40rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem;
-    line-height: 1.6;
-  }}
-  header {{ text-align: center; margin-bottom: 2rem; }}
-  h1 {{
-    font-family: 'DejaVu Sans Mono', ui-monospace, monospace;
-    font-size: 1.4rem; letter-spacing: .25em; text-indent: .25em;
-    text-transform: uppercase;
-  }}
-  .rule {{
-    border: none; border-top: 2px dashed var(--accent);
-    margin: 1rem auto 2rem; width: 6rem;
-  }}
-  h2 {{
-    font-family: 'DejaVu Sans Mono', ui-monospace, monospace;
-    font-size: .95rem; letter-spacing: .08em; text-transform: uppercase;
-    color: var(--accent); margin: 2rem 0 .75rem;
-  }}
-  p {{ margin-bottom: 1rem; }}
-  ul {{ margin: 0 0 1rem 1.25rem; }}
-  li {{ margin-bottom: .4rem; }}
-  a {{ color: var(--accent); }}
-  .updated {{ font-size: .85rem; opacity: .7; font-style: italic; }}
-  footer {{
-    margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
-    font-size: .85rem; text-align: center; opacity: .8;
-  }}
+{base_css}
+  main.page ul {{ padding-left: 1.3rem; }}
+  main.page li {{ margin-bottom: .5rem; }}
 </style>
 </head>
 <body>
-<header>
-  <h1>Thelivu</h1>
-  <hr class="rule">
-  <p class="updated">Privacy Policy — last updated 2026-09-07</p>
-</header>
+{header}
+<div class="band"><h1 class="t-m">Privacy</h1><p class="lede">Last updated {updated}.</p></div>
+<main class="page">
 
 <p>Thelivu ("we", "the site") is an independent, verification-first news
 publication. This page describes what data we collect, how we use it, and
@@ -117,10 +83,11 @@ you, can be sent via {contact}.</p>
 <p>If our data practices change materially, this page will be updated and
 the "last updated" date above will change accordingly.</p>
 
-<footer>Thelivu</footer>
+</main>
+{footer}
 </body>
 </html>"""
 
 
 def render():
-    return _PAGE.format(contact=CONTACT_HANDLE)
+    return _PAGE.format(contact=CONTACT_HANDLE, base_css=BASE_CSS, header=header(), footer=footer(), updated=nice_date("2026-09-07"))

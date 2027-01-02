@@ -161,6 +161,12 @@ def extract_headline(raw_md):
     return parse_article(strip_scaffolding(raw_md)).title
 
 
+def extract_article(raw_md):
+    """(headline, confidence label) from a raw draft, for the share card."""
+    a = parse_article(strip_scaffolding(raw_md))
+    return a.title, a.confidence_label
+
+
 # Who checked the piece is a fact about how it was published, so code states it at publish
 # time (publishing.publish.publish_run) and the writer never does.
 _BY_HUMAN = "approved by a human editor before publishing"
@@ -194,10 +200,21 @@ FOOTER = (
 )
 
 
+# "Spotted an error? We correct openly — <anything up to the end of the sentence>". The contact is a fact about the
+# desk, so code states it: writers have published "[Thelivu's corrections line]" and addresses that do not exist.
+# It stops at the sentence's end, a line break, or the next part of the footer, so nothing but the contact is replaced;
+# only a bracketed placeholder may run over a line.
+_CONTACT_LINE = re.compile(
+    r"([*_]{0,3}Spot(?:ted)?\s{1,9}an\s{1,9}error\?[*_]{0,3}\s{1,9}We\s{1,9}correct\s{1,9}openly[*_]{0,3}(?!\w))"
+    r"(?:\s{0,9}[—–-]{1,2}\s{0,9})?"
+    r"(?:\[[^\[\]]{0,120}\]|(?![.!](?:[\s*_]|$)|\s{0,9}\||\s{0,9}[*_(]{0,3}(?:Sources?:|Drafted\s{1,9}with)|[*_]{1,3}\s{0,9}(?:\n|$))[^\n]){0,200}[.!]?",
+    re.IGNORECASE)
+
+
 def prepare_for_publish(md, contact):
     """Turn an approved draft into exactly what a reader sees: strip the review
-    scaffolding, ensure the standing footer is present exactly once, fill the
-    [contact] placeholder. Substance is never touched. Shared by the bot's
+    scaffolding, ensure the standing footer is present exactly once, state the
+    real corrections contact whatever the draft put there. Substance is never touched. Shared by the bot's
     channel publish and the self-hosted /a/ article pages, so both always show
     the identical text."""
     text = strip_scaffolding(md)
@@ -205,4 +222,7 @@ def prepare_for_publish(md, contact):
     # append the standalone footer when it is genuinely absent (avoid doubling).
     if "Drafted with AI assistance" not in text:
         text += FOOTER
+    elif not _CONTACT_LINE.search(text):  # the disclosure can sit in the opening, with the ending cut off
+        text += "\n\n—\nSpotted an error? We correct openly — [contact]."
+    text = _CONTACT_LINE.sub(lambda m: f"{m.group(1)} — {contact}.", text)
     return text.replace("[contact]", contact)

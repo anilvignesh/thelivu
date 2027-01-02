@@ -333,14 +333,14 @@ def tg_post_channel(text):
     return msg_ids
 
 def tg_notify(text):
-    """Notify the draft chat. Delegates to shared.notify (one sender).
+    """Log an action the owner just took here. They saw it happen, so no message.
 
     tg_post_channel above is deliberately NOT collapsed into it: that posts to
     the public CHANNEL, returns the message ids the caller stores, and raises on
     failure because a half-published thread must not look successful. It is a
     publishing action that happens to use Telegram, not a notification."""
-    from shared.notify import send
-    send(text)
+    from shared.notify import note
+    note(text)
 
 def publish_and_report(run_id):
     """Publish via the ONE shared flow the bot uses (article page + slug + bio link

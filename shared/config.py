@@ -75,14 +75,35 @@ TELEGRAM_DRAFT_CHAT_ID = os.environ.get("TELEGRAM_DRAFT_CHAT_ID", "")
 # The public channel (@thelivu or numeric ID)
 TELEGRAM_CHANNEL_ID = os.environ.get("TELEGRAM_CHANNEL_ID", "")
 # Contact handle that fills the "[contact]" placeholder in the published footer
-# (corrections / grievances). Override via env; defaults to the owner's handle.
-CONTACT_HANDLE = os.environ.get("CONTACT_HANDLE", "@Blazedddddd")
+# (corrections / grievances). Written as an address, not "@thelivu.reports": Telegram would link that to @thelivu.
+# The variable is not the old CONTACT_HANDLE, which may still hold a personal handle on the server.
+CONTACT_HANDLE = os.environ.get("CORRECTIONS_CONTACT") or "instagram.com/thelivu.reports"
 # Public join link for the channel (https://t.me/<handle>), shown as a permanent
 # button at the top of the bio page. Blank until the channel has a public
 # @username — the numeric TELEGRAM_CHANNEL_ID is not a linkable URL.
 CHANNEL_PUBLIC_URL = os.environ.get("CHANNEL_PUBLIC_URL", "")
 # Public profile links shown in the homepage masthead and footer; a link appears only when its variable is set.
 INSTAGRAM_URL = os.environ.get("INSTAGRAM_URL", "")
+
+# The 1.0 launch (docs/launch-1.0.md). LAUNCH_AT is a UTC time, "2027-02-01 04:30:00". Empty, or still ahead: one front page
+# with every story, and no /beta. Once passed: stories published before it move to /beta in the old design, except the
+# ones named in LAUNCH_STORIES ("601,612"), which are part of 1.0.
+LAUNCH_AT = os.environ.get("THELIVU_LAUNCH_AT", "").strip()
+LAUNCH_STORIES = [int(x) for x in os.environ.get("THELIVU_LAUNCH_STORIES", "").split(",") if x.strip().isdigit()]
+
+
+def launch_cutoff():
+    """LAUNCH_AT as 'YYYY-MM-DD HH:MM:SS' once it has passed, else None. A value that isn't a time counts as not launched."""
+    import logging
+    from datetime import datetime, timezone
+    if not LAUNCH_AT:
+        return None
+    try:
+        at = datetime.strptime(LAUNCH_AT, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        logging.getLogger("config").error("THELIVU_LAUNCH_AT is not a UTC time like 2027-02-01 04:30:00: %r", LAUNCH_AT)
+        return None
+    return LAUNCH_AT if at <= datetime.now(timezone.utc).replace(tzinfo=None) else None
 YOUTUBE_URL = os.environ.get("YOUTUBE_URL", "")
 
 # --- Optional web search ---
@@ -129,6 +150,11 @@ GEMINI_MODEL    = os.environ.get("THELIVU_GEMINI_MODEL", "gemini-4-hydrogen")
 # Stronger Gemini for the highest-stakes search-grounded stage (the trust gate).
 # Gemini 4 Neon (2026-12-08, GA 2026-11-18): $3/$15 vs 2.5 Pro's $1.25/$10. Only the trust-gate skills use it.
 GEMINI_PRO_MODEL = os.environ.get("GEMINI_PRO_MODEL", "gemini-4-neon")
+# When Gemini's quota, billing or key fails, the search skills run on CLAUDE_MODEL with
+# Claude's own web search instead of stopping the engine. Set to 0 to pause as before.
+GEMINI_BACKUP = os.environ.get("THELIVU_GEMINI_BACKUP", "1").strip() != "0"
+# Most searches one backup call may make ($10 per 1,000, on top of tokens).
+BACKUP_MAX_SEARCHES = int(os.environ.get("THELIVU_BACKUP_MAX_SEARCHES", "8"))
 
 # --- Paths ---
 REPO_ROOT = Path(__file__).parent.parent

@@ -31,6 +31,7 @@ import re
 import sys
 from pathlib import Path
 
+from engine.distribution import worth
 from publishing.animate import factcheck
 
 log = logging.getLogger("animate_auto")
@@ -80,8 +81,10 @@ def candidates(limit=5):
         where f.cause = 'state' and f.excerpt is not null and f.excerpt <> ''
         group by d.sha256, d.title, f.source_key""", (AMOUNT_CAP_CR,))
     rows = cur.fetchall()
-    cur.execute("select key, value from kv_store where key like 'animate_doc_%%'")
-    done = {k for k, v in cur.fetchall() if not str(v).startswith("rejected") or _tries(v) >= MAX_TRIES}
+    cur.execute("select key, value from kv_store where key like 'animate_doc_%%' or key like 'worth_doc_%%'")
+    kept = dict(cur.fetchall())
+    done = {k for k, v in kept.items() if k.startswith("animate_") and (not str(v).startswith("rejected") or _tries(v) >= MAX_TRIES)}
+    done |= {k.replace("worth_", "animate_", 1) for k, v in kept.items() if k.startswith("worth_") and worth.standing(v) is False}
     conn.close()
     out = []
     for sha, title, src, n, na, amt in rows:
@@ -104,6 +107,13 @@ def findings_for(sha):
                  amount_cr=float(r[3]) if r[3] is not None else None, category=r[4]) for r in cur.fetchall()]
     conn.close()
     return rows
+
+
+def published(sha):
+    conn = _db(); cur = conn.cursor()
+    cur.execute("select published from documents where sha256 = %s", (sha,))
+    row = cur.fetchone(); conn.close()
+    return (row and row[0]) or ""
 
 
 _RULES = """You write a 55-65 second explainer video as a STORY FILE (JSON), for Thelivu, a fact-checked news desk.
@@ -141,7 +151,8 @@ Rules, all enforced by code after you write:
   on one or two others, so the picture itself changes as the facts land.
 - data.motion on every beat except the first: how the picture moves, chosen from the content: push (closing in on a subject), pull (opening out to
   show scale), pan_l or pan_r (a place, a journey, a line of things), rise (growth, a climb, a tower), sway (something unsettled or waiting). Vary it.
-- head: 1-2 short on-screen headline lines per beat. stamp: "CAG AUDIT · <PLACE IN CAPS>" (at most 26 characters).
+- head: 1-2 short on-screen headline lines per beat, true when read alone. If the passage says it of some, the headline says so too: "No ICU in 8 of 22
+  hospitals", never "No ICU service"; "Not started in most towns checked", never "Not started". stamp: "CAG AUDIT · <PLACE IN CAPS>" (at most 26 characters).
 - caption: 3-5 plain sentences for the post, written with digits ("258", "2018-19", "₹40 lakh"), not number words, ending "Source: <report>. Sources in bio." Any derived figure is labelled as derived.
 - MOOD (picks the background music, so it must fit the story): put "mood" at the top level of the file, one of "grave" (deaths, losses, shutdowns, money gone), "tense" (a deadline, a pending decision, a conflict), "urgent" (a fast-moving event, a clock running), "investigative" (a trail of records, something dug out, who knew what), "cold" (process, procurement, clerical records, distance), "reflective" (a long failure, years of neglect), "neutral" (a plain explainer), "hopeful" (a fix, a recovery, a win). Choose from the facts, not from how dramatic the story sounds.
 - Output ONLY the JSON object, same shape as the example. Ids in "say" are short unique slugs. "after" is the pause after the line in seconds (0.4-1.4).
@@ -396,13 +407,24 @@ def run(dry=False, max_stories=1):
         if tries >= MAX_PASSES_PER_DAY:
             log.info("already ran %s authoring passes today without a story, stopping for the day", tries); return 0
         _kv(f"animate_auto_tries_{today}", str(tries + 1))
-    made = 0
+    made, paid = 0, False
     for _, score, sha, title, src in found:
         if made >= max_stories:
             break
         log.info("candidate %s (%s) score %.2f", title[:60], src, score)
         try:
+            ok, why = worth.verdict(f"worth_doc_{sha}", f"{title} ({src})", [r["excerpt"] for r in findings_for(sha)], published(sha))
+            if not ok:                                        # a decision, not a fault: candidates() leaves it out while the verdict stands
+                log.info("no reel: %s", why); continue
+            paid = True
             story = attempt(sha, title, src)
+        except worth.BadAnswer as e:                           # not this story's fault: asked about again tomorrow
+            log.warning("no verdict today: %s", e); continue
+        except worth.Unavailable as e:
+            log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
+            if not dry and not paid:
+                _kv(f"animate_auto_tries_{today}", str(tries))           # an outage does not use up one of today's passes
+            break
         except ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
             log.error("stopping this pass, the writing model is unavailable: %s", e)
             break
@@ -416,6 +438,7 @@ def run(dry=False, max_stories=1):
         (folder / "assets").mkdir(parents=True, exist_ok=True)
         make_image(story, folder)
         story["approved"] = True
+        story["worth"] = why                                   # shown with the reel in Telegram
         (folder / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False) + "\n")
         _kv(f"animate_doc_{sha}", f"authored: {story['name']}"); _kv("animate_auto_last", today)
         log.info("wrote %s", folder / "story.json"); made += 1

@@ -89,7 +89,23 @@ PYEOF
 # (nothing in Railway actually changed since the last run).
 REMOTE_ENV="$(mktemp)"
 trap 'rm -f "$TMP_ENV" "$REMOTE_ENV"' EXIT
-$SSH "cat /home/ubuntu/thelivu/ops/oracle-vm/reel-worker.env 2>/dev/null" > "$REMOTE_ENV" || true
+$SSH "cat /home/ubuntu/thelivu/ops/oracle-vm/reel-worker.env 2>/dev/null || true" > "$REMOTE_ENV"
+
+# Keep every variable the server has and this script does not manage. The file used to
+# be replaced outright, which would have removed the YouTube login (YOUTUBE_*): it was
+# added on the VM and is not in Railway's thelivu service. Found 2026-12-30, before it ran.
+# A failed read of the server file stops the script above (set -e) instead of looking empty.
+python3 - "$TMP_ENV" "$REMOTE_ENV" <<'PYEOF'
+import sys
+new, old = (open(p).read().splitlines() for p in sys.argv[1:3])
+name = lambda line: line.split("=", 1)[0].strip()
+managed = {name(l) for l in new if "=" in l}
+kept = [l for l in old if "=" in l and not l.lstrip().startswith("#") and name(l) not in managed]
+if kept:
+    with open(sys.argv[1], "a") as f:
+        f.write("\n".join(kept) + "\n")
+    print("kept from the server (not managed here):", ", ".join(name(l) for l in kept))
+PYEOF
 
 if diff -q "$TMP_ENV" "$REMOTE_ENV" >/dev/null 2>&1; then
   echo "== no change from what's already on the VM — skipping copy + restart =="
@@ -103,7 +119,11 @@ else
 fi
 
 echo "== copying voice reference clips =="
-if [ -f "$HOME/thelivu_voice_ref2.wav" ]; then
+# Only when the server has none: its copy can be the newer choice, and replacing it changes
+# the voice of every reel. To replace it on purpose, delete the server's copy first.
+if $SSH "test -s /home/ubuntu/thelivu_voice_ref2.wav"; then
+  echo "server already has thelivu_voice_ref2.wav -- leaving it"
+elif [ -f "$HOME/thelivu_voice_ref2.wav" ]; then
   scp -i "$KEY" -o StrictHostKeyChecking=accept-new \
     "$HOME/thelivu_voice_ref2.wav" ubuntu@"$VM_IP":/home/ubuntu/thelivu_voice_ref2.wav
 else

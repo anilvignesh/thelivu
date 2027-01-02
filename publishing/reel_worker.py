@@ -117,7 +117,7 @@ def _carousel_mood(run_id):
         conn.close()
 
 
-def _tg_post_video(video_url, caption, reply_markup):
+def _tg_post_video(video_url, caption, reply_markup, silent=False):
     """Send a reel for review as a native Telegram video (not a link) — one
     call, unlike the carousel's sendMediaGroup-then-follow-up-message dance,
     because sendVideo (unlike sendMediaGroup) accepts reply_markup directly.
@@ -135,7 +135,8 @@ def _tg_post_video(video_url, caption, reply_markup):
         r = requests.post(
             f"https://api.telegram.org/bot{token}/sendVideo",
             json={"chat_id": str(chat_id), "video": video_url,
-                  "caption": caption[:1024], "reply_markup": reply_markup},
+                  "caption": caption[:1024], "reply_markup": reply_markup,
+                  "disable_notification": silent},
             timeout=30,
         )
         r.raise_for_status()
@@ -200,12 +201,9 @@ def _parked(run_id):
 
 
 def _tg_post_text(text):
-    """Post a review card to the draft chat. HTML, because the cards use it.
-
-    Delegates to shared.notify — one sender, after five had drifted apart on
-    truncation, timeout and parse_mode (2026-09-15)."""
-    from shared.notify import send
-    return send(text, html=True)
+    """Keep a build problem for the daily summary. None of them asks for a tap."""
+    from shared.notify import note
+    return note(text, level="warn")
 
 
 def _worker_mode():
@@ -349,6 +347,27 @@ def _build_remake(old_reel_id, run_id, notes):
     return result
 
 
+def _worth_telling(run_ids):
+    """Of these published runs, the ones whose story needs a reel (engine/distribution/worth.py). Verdicts are kept, and at most three are asked afresh a pass."""
+    from engine.distribution import worth
+    from shared.db import get_run, kv_get
+    out, fresh = [], 0
+    for i in run_ids:
+        known = worth.standing(kv_get(f"worth_run_{i}"))
+        if known is None and fresh == 3:
+            continue
+        fresh += known is None
+        try:
+            if worth.run_verdict(get_run(i))[0]:
+                out.append(i)
+        except worth.BadAnswer as e:
+            log.warning("run #%s not judged: %s", i, e)
+        except worth.Unavailable as e:
+            log.warning("no reels for now, stories cannot be judged: %s", e)
+            break
+    return out
+
+
 def run_once():
     did_something = False
 
@@ -360,6 +379,8 @@ def run_once():
             _build_remake(r["id"], r["run_id"], r.get("notes"))
 
     candidates = [c for c in _find_candidates() if not _parked(c["id"])]
+    telling = set(_worth_telling([c["id"] for c in candidates]))
+    candidates = [c for c in candidates if c["id"] in telling]
     if candidates:
         log.info("%d run(s) awaiting a reel: %s", len(candidates),
                   [c["id"] for c in candidates])

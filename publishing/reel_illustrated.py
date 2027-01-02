@@ -37,8 +37,8 @@ GOLD_DIM = (150, 132, 96)
 ML_SANS_BOLD = "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Bold.ttf"
 ML_SANS = "/usr/share/fonts/truetype/noto/NotoSansMalayalam-Regular.ttf"
 
-DESCRIPTOR = ("Fact-checked stories.",
-              "Every claim checked against its sources.")
+DESCRIPTOR = ("Public records, explained,",
+              "with the sources named.")
 HANDLE = "@thelivu.reports"
 
 # The sign-off is SILENT — see engine/BRAND.md. This is how long the card holds.

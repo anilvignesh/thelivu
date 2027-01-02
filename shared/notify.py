@@ -54,6 +54,41 @@ def chunks(text, limit=LIMIT):
     return out
 
 
+def note(text, level="info"):
+    """Keep a message for the daily summary instead of sending it now.
+
+    This is the default for anything that does not need the owner: by 2 January 2027
+    the chat had so many notices that the few cards needing a tap were lost in it.
+    The row also shows in the command center. If it cannot be saved, it is sent,
+    because otherwise the only copy would be gone. True if kept or sent."""
+    first, _, rest = (text or "").strip().partition("\n")
+    try:
+        import re
+        from shared.db import SUMMARY_MARK, mark_event_delivery, record_event
+        kind = re.sub(r"[^a-z0-9]+", "-", first.lower()).strip("-")[:60] or "note"
+        event_id = record_event(kind=kind, title=first[:200], body=rest.strip(), level=level)
+        mark_event_delivery(event_id, error=SUMMARY_MARK)
+        return True
+    except Exception as e:                                  # noqa: BLE001
+        log.warning("could not save a note, sending it instead: %s", e)
+        return send(text)
+
+
+def should_report(same_failure, first_iso, last_iso, now, urgent_after):
+    """(record it, send it at once) for a job that failed again.
+
+    A new failure is recorded. The same one is sent at once when it has lasted
+    `urgent_after`, one time, and after that recorded once a day."""
+    from datetime import datetime, timedelta
+    if not same_failure or not (first_iso and last_iso):
+        return True, False
+    first, last = datetime.fromisoformat(first_iso), datetime.fromisoformat(last_iso)
+    if last - first < urgent_after:
+        long_enough = now - first >= urgent_after
+        return long_enough, long_enough
+    return now - last >= timedelta(days=1), False
+
+
 def send(text, html=False, chat_id=None, timeout=TIMEOUT):
     """Send to the draft chat, in as many parts as it takes. True if all landed.
 
