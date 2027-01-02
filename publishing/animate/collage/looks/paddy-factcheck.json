@@ -1,0 +1,271 @@
+{
+ "story": {
+  "name": "paddy-light",
+  "title": "Nearly half the paddy wasn’t there, at 14 Kerala rice mills",
+  "caption": "Auditors counted the paddy at 14 rice mills in Kerala in June, August and September 2025. The official portal said 1,24,587 tonnes. They found 59,405 tonnes less: 48% short, worth ₹168.23 crore.\n\nSix of the mills were short by more than half. At ten of them, the security held covered ₹67.02 crore of a ₹146.13 crore shortage.\n\nThe audit does not call it theft. Eight mills made up their shortage with rice bought elsewhere, which their agreement allowed. The audit says this gave them an undue benefit.",
+  "beats": [
+   {
+    "type": "light",
+    "head": [
+     "At 14 Kerala rice mills: nearly half the paddy wasn’t there."
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "In fourteen Kerala rice mills, nearly half the paddy was not there."
+     }
+    ],
+    "data": {},
+    "refs": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [
+     "On the computer: 1,24,587 tonnes of paddy"
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "On the computer, fourteen Kerala rice mills held more than one lakh twenty four thousand tonnes of paddy."
+     }
+    ],
+    "data": {
+     "lamps lit": "100 of 100"
+    },
+    "refs": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [
+     "Then auditors counted."
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "Then auditors walked in, and counted."
+     }
+    ],
+    "data": {
+     "big figure": "48%",
+     "lamps off (missing)": "48 of 100"
+    },
+    "refs": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [
+     "59,405 tonnes short. ₹168.23 crore of paddy."
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "Fifty nine thousand tonnes short. Worth one hundred and sixty eight crore rupees."
+     }
+    ],
+    "data": {},
+    "refs": [
+     "b",
+     "c"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [
+     "6 of the 14 mills were short by more than half"
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "Six mills were short by more than half. One was eighty four percent short."
+     }
+    ],
+    "data": {
+     "bars, percent short": [
+      84,
+      70,
+      67,
+      65,
+      53,
+      52,
+      50,
+      38,
+      35,
+      32,
+      29,
+      28,
+      25,
+      13
+     ],
+     "big figure": "One mill was 84% short"
+    },
+    "refs": [
+     "a",
+     "c",
+     "d"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [],
+    "say": [
+     {
+      "id": "1",
+      "text": "This is paddy the state buys from farmers. It becomes the rice in your ration shop."
+     }
+    ],
+    "data": {},
+    "refs": [
+     "h",
+     "i",
+     "m"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [
+     "The audit does not call it theft."
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "The auditors do not call it theft. Millers say the official yield is set too high."
+     }
+    ],
+    "data": {
+     "label": "The millers’ side. Kilos of rice from 100 kg of paddy",
+     "official rate": 68,
+     "what millers say they get, about": 64.5,
+     "note": "The lower figure is the millers’ claim, not an audit finding."
+    },
+    "refs": [
+     "j",
+     "k",
+     "l"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [
+     "8 mills made it up with rice bought elsewhere"
+    ],
+    "say": [
+     {
+      "id": "1",
+      "text": "Eight mills made up their shortage with rice bought elsewhere."
+     }
+    ],
+    "data": {
+     "note": "Their agreement allowed it. The audit says it gave them an undue benefit."
+    },
+    "refs": [
+     "a",
+     "e"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [],
+    "say": [
+     {
+      "id": "1",
+      "text": "But across ten mills, the money held as security covered less than half the shortage."
+     }
+    ],
+    "data": {
+     "shortage at 10 mills": "₹146.13 crore",
+     "held as security": "₹67.02 crore",
+     "not covered": "₹79.11 crore"
+    },
+    "refs": [
+     "f",
+     "g"
+    ]
+   },
+   {
+    "type": "light",
+    "head": [],
+    "say": [
+     {
+      "id": "1",
+      "text": "The computer said it was there. Someone had to go and look."
+     }
+    ],
+    "data": {
+     "on the computer": "1,24,587 tonnes of paddy"
+    },
+    "refs": [
+     "a",
+     "b",
+     "c"
+    ]
+   }
+  ]
+ },
+ "rows": [
+  {
+   "id": "a",
+   "excerpt": "As part of audit process, 14 rice mills in four districts were physically verified by Audit (June, August and September 2025) to ascertain the quantity of paddy in stock on the date of verification. Substantial variation in the quantity available in the godowns with that recorded in the Supplyco portal was noticed by Audit."
+  },
+  {
+   "id": "b",
+   "excerpt": "Audit noticed shortage of 48 per cent (59,405 MT) paddy stock against the reported quantity of 1,24,587 MT."
+  },
+  {
+   "id": "c",
+   "excerpt": "Audit noticed a shortage of 59,405 MT paddy on the date of physical verification against the reported quantity of 1,24,587 MT (Supplyco Portal), valued at ₹168.23 crore. In six mills shortage of more than 50 per cent of the reported quantity of paddy was observed."
+  },
+  {
+   "id": "d",
+   "excerpt": "Chart 2.11: Stock verification done by Audit party in selected mills. Percentage of shortage in paddy stock: 84%, 70%, 67%, 65%, 53%, 52%, 50%, 38%, 35%, 32%, 29%, 28%, 25%, 13%."
+  },
+  {
+   "id": "e",
+   "excerpt": "In eight mills, Audit observed (December 2025) that the shortages were compensated by supplying rice procured from external sources by availing the provision under Clause 39 of the agreement between Supplyco and mills. Audit is of the opinion that this Clause enabled millers to derive undue benefit, as they arranged paddy/rice from sources not declared/recorded, and the conditions stipulated in the agreement were neither enforced nor insisted upon by Supplyco."
+  },
+  {
+   "id": "f",
+   "excerpt": "Paddy worth ₹146.13 crore was not available at the mills during verification by Audit. Out of that SD/BG worth ₹67.02 crore was available with Supplyco resulting in uncovered paddy worth ₹79.11 crore as detailed in Table 2.12."
+  },
+  {
+   "id": "g",
+   "excerpt": "SD/BG means Security Deposit / Bank Guarantee. We also noticed inadequate security in respect of 10 mills, leaving paddy worth ₹79.11 crore unsecured."
+  },
+  {
+   "id": "h",
+   "excerpt": "Paddy was procured by the Supplyco from registered farmers at procurement rates fixed by GoK."
+  },
+  {
+   "id": "i",
+   "excerpt": "The Decentralised Procurement scheme of the GoI implemented by the GoK through Supplyco, involves procurement of paddy from farmers at Minimum Support Price (MSP) and distribution of Custom Milled Rice (CMR) through the Targeted Public Distribution System (TPDS)."
+  },
+  {
+   "id": "j",
+   "excerpt": "The out-turn ratio (OTR) of paddy i.e., the quantity of rice processed from a quintal of paddy, fixed by the GoI considering all aspects is being implemented throughout the country at 67 per cent for raw rice and 68 per cent for parboiled rice."
+  },
+  {
+   "id": "k",
+   "excerpt": "Thelivu article 601: The Union Government's out-turn norm assumes 68% rice from paddy, while millers say Kuttanad varieties yield about 64.5%."
+  },
+  {
+   "id": "l",
+   "excerpt": "Thelivu article 601: The 59,405-tonne figure is a gap between a portal and a floor, measured at one moment. It is not a count of stolen grain, and the audit does not call it that."
+  },
+  {
+   "id": "m",
+   "excerpt": "The objectives of the Performance Audit: the transportation and storage facilities deployed in the distribution of rice to the Fair Price Shops ensured timely delivery of the required quantity and quality of rice."
+  }
+ ],
+ "known": "Comptroller and Auditor General of India, Report No. 5 of 2026, Kerala: Procurement of Paddy and Supply Chain Management of Rice in Public Distribution System"
+}
