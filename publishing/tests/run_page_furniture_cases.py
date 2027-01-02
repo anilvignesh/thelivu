@@ -128,7 +128,8 @@ def t_bold_look():
                         ("₹1,500-2,000 crore for a port", None), ("₹2 to 3 crore lost", None), ("State owes ₹500 cr", None),
                         ("Debt hits ₹3 lakh cr", None), ("₹1.5 trillion debt", None), ("₹500 കോടി എവിടെ", None), ("Classes 10,12 postponed", None),
                         ("Articles 14,19 and 21", None), ("On January 1,2026 the rule changed", None), ("10 to 15% of wards", None),
-                        ("US $ 1.5 billion deal", None), ("₹20 bn loan", None), ("Rs 4,000 a month", None), ("₹50,000 per day, unpaid", ("₹50,000", ""))]:
+                        ("US $ 1.5 billion deal", None), ("₹20 bn loan", None), ("Rs 4,000 a month", None), ("₹500-odd crore missing", None), ("₹1.5 tn debt", None), ("Minus 4% growth", None), ("₹3 L crore debt", None),
+                        ("The ₹2,033 crore seizure, a lakh crore later", ("₹2,033", "crore")), ("₹50,000 per day, unpaid", ("₹50,000", ""))]:
         check(f"{title[:44]!r}", key_figure(title) == want, str(key_figure(title)))
     import io
     from PIL import Image
