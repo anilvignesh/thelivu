@@ -5,6 +5,7 @@ The model never writes the dossier. It records claims one at a time, each with q
 contains. The dossier is then printed from what was accepted.
 """
 import os
+import threading
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
@@ -124,7 +125,7 @@ def investigate(client, lead, spend, web=None, model=MODEL, effort="medium"):
     store = web.store if web else Store()
     web = web or Web(client, store, spend)
     d = Dossier(lead=lead, store=store)
-    claims = {}
+    claims, lock = {}, threading.Lock()                     # tools called in one turn run at once
 
     def record_claim(statement, bucket, load_bearing, evidence, id="", asserted_by="", as_of=""):  # noqa: A002
         try:
@@ -140,10 +141,12 @@ def investigate(client, lead, spend, web=None, model=MODEL, effort="medium"):
             if bucket == "allegation" and not asserted_by.strip():
                 raise ValueError("an allegation needs asserted_by: who says it")
         except ValueError:
-            d.rejected += 1
+            with lock:
+                d.rejected += 1
             raise
-        cid = id.strip() if id.strip() in claims else f"C{len(claims) + 1}"
-        claims[cid] = Claim(cid, statement.strip(), bucket, bool(load_bearing), evidence, asserted_by, as_of)
+        with lock:
+            cid = id.strip() if id.strip() in claims else f"C{len(claims) + 1}"
+            claims[cid] = Claim(cid, statement.strip(), bucket, bool(load_bearing), evidence, asserted_by, as_of)
         return f"Saved as {cid}. Independent credible sources supporting it: {len(credible(store, evidence))}."
 
     def finish(**close):
@@ -158,6 +161,8 @@ def investigate(client, lead, spend, web=None, model=MODEL, effort="medium"):
             spend, done=lambda: bool(d.close))
     except Stopped as e:
         d.stopped = str(e)
+    if not d.close and not d.stopped:
+        d.stopped = "the investigator ended without finishing"
     d.claims, d.searches, d.unread = list(claims.values()), web.searches, dict(web.failed)
     return d
 

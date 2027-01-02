@@ -22,7 +22,7 @@ from engine.research.web import Web, provider
 from shared.config import ANTHROPIC_API_KEY, REPO_ROOT
 
 OUT = REPO_ROOT / "articles" / "drafts" / "research"
-LIKELY = {"story": "0.40 to 0.80", "check": "0.20 to 0.50"}      # estimates; no paid run has been made yet
+LIKELY = {"story": "0.40 to 0.80", "check": "0.20 to 0.50"}      # one real story: 0.44 to research, 0.38 to check
 
 
 def folder(name):

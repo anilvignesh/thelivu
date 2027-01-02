@@ -3,6 +3,7 @@ import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 
 import anthropic
 
@@ -18,6 +19,9 @@ PRICE = {
 HAIKU_LONG = 100_000      # above this prompt size Haiku 5.5 costs five times as much
 
 
+OUTAGE = "Claude API error"  # how a Stopped reason begins when the service, not the work, failed
+
+
 class Stopped(RuntimeError):
     """The run ended without a finished answer. The reason is the message."""
 
@@ -29,6 +33,7 @@ class Spend:
         self.limit, self.usd, self.by, self.parent = limit_usd, 0.0, {}, parent
         self.closing = False                                # true once it is time to wrap up
         self.blocked = ""                                   # why the account cannot be used at all, or ''
+        self.held = 0.0                                     # set aside for calls now running
         self._lock = threading.Lock()
 
     def add(self, label, usd):
@@ -49,8 +54,23 @@ class Spend:
             + size["cache_read_input_tokens"] * read + size["output_tokens"] * out) / 1e6)
 
     def room(self, worst):
-        return not self.blocked and self.usd + worst <= self.limit and (not self.parent or self.parent.room(worst))
+        return (not self.blocked and self.usd + self.held + worst <= self.limit
+                and (not self.parent or self.parent.room(worst)))
 
+    @contextmanager
+    def hold(self, worst):
+        """Set the most a call can cost aside while it runs, so that calls made at once cannot
+        each count on the same money."""
+        with self._lock:
+            if self.blocked or self.usd + self.held + worst > self.limit:
+                raise Stopped(self.stop_reason())
+            self.held += worst
+        try:
+            with self.parent.hold(worst) if self.parent else nullcontext():
+                yield
+        finally:
+            with self._lock:
+                self.held -= worst
 
     def block(self, reason):
         self.blocked = reason
@@ -61,20 +81,35 @@ class Spend:
         return self.blocked or f"spending limit: ${self.usd:.2f} of ${self.limit:.2f} used"
 
 
-def create(client, spend, **kw):
-    """One Claude call, paid for. Any API failure becomes Stopped; the SDK has already retried it.
+def tokens_in(text):
+    """A high guess. Indian scripts take about a token a character."""
+    plain = sum(c < "\u0250" for c in text)
+    return plain / 3 + len(text) - plain
+
+
+def worst_cost(model, prompt_tokens, max_tokens):
+    """The most a call can cost: nothing read from the cache, and a full-length answer."""
+    fresh, out, _ = PRICE[model]
+    mult = 5 if "haiku" in model and prompt_tokens > HAIKU_LONG else 1
+    return mult * (prompt_tokens * fresh * 1.25 + max_tokens * out) / 1e6
+
+
+def create(client, spend, worst, **kw):
+    """One Claude call, paid for, that starts only if `worst` USD is free. Any API failure becomes
+    Stopped; the SDK has already retried it.
 
     No credit or a refused key also blocks the spend, so that nothing else is started on it.
     """
-    try:
-        r = client.messages.create(**kw)
-    except anthropic.APIError as e:
-        reason = f"Claude API error: {type(e).__name__}: {str(e)[:200]}"
-        if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)) or \
-                "credit balance" in str(e).lower():
-            spend.block(reason)
-        raise Stopped(reason) from e
-    spend.tokens(kw["model"], r.usage)
+    with spend.hold(worst):
+        try:
+            r = client.messages.create(**kw)
+        except anthropic.APIError as e:
+            reason = f"{OUTAGE}: {type(e).__name__}: {str(e)[:200]}"
+            if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)) or \
+                    "credit balance" in str(e).lower():
+                spend.block(reason)
+            raise Stopped(reason) from e
+        spend.tokens(kw["model"], r.usage)
     return r
 
 
@@ -91,15 +126,11 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
     whose earlier turns were edited. Returns the model's last text.
     """
     messages = [{"role": "user", "content": user}]
-    fresh, out, _ = PRICE[model]
     nudged = False
-    last_in = (len(system) + len(user)) / 3
+    last_in = tokens_in(system + user + json.dumps(tools))
     for _ in range(max_turns):
-        # The most the next call can cost, if nothing is read from the cache.
-        worst = (last_in * fresh * 1.25 + max_tokens * out) / 1e6
-        if not spend.room(worst):
-            raise Stopped(spend.stop_reason())
-        r = create(client, spend, model=model, max_tokens=max_tokens, system=system, tools=tools,
+        worst = worst_cost(model, last_in, max_tokens)
+        r = create(client, spend, worst, model=model, max_tokens=max_tokens, system=system, tools=tools,
                    messages=messages, cache_control={"type": "ephemeral"}, output_config={"effort": effort})
         last_in = sum(getattr(r.usage, k, 0) or 0 for k in (
             "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
@@ -119,7 +150,7 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
         with ThreadPoolExecutor(max_workers=6) as pool:
             results = list(pool.map(lambda b: _call(handlers, b), calls))
         for r_ in results:
-            last_in += len(r_["content"]) / 3
+            last_in += tokens_in(r_["content"])
         content = list(results)
         # Warn while there is still money for several ordinary turns, which cost far less than the worst case.
         if not spend.closing and not spend.room(worst * 2.5):
@@ -146,10 +177,8 @@ def _call(handlers, block):
 
 def ask_json(client, model, prompt, schema, spend, *, effort="low", max_tokens=8_000):
     """One question with a fixed answer shape. Returns None if no valid answer came back."""
-    fresh, out, _ = PRICE[model]
-    if not spend.room((len(prompt) / 2 * fresh + max_tokens * out) / 1e6):
-        raise Stopped(spend.stop_reason())
-    r = create(client, spend, model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}],
+    r = create(client, spend, worst_cost(model, tokens_in(prompt), max_tokens), model=model,
+               max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}],
                output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
     if r.stop_reason != "end_turn":
         return None

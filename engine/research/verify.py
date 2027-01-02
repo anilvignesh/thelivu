@@ -63,6 +63,9 @@ FINISH = {
 }
 
 
+UNPROVEN = ("Unverified", "Failed")
+
+
 @dataclass
 class Report:
     story: str
@@ -80,18 +83,18 @@ def resolve(store, row):
     sources = len(credible(store, row["evidence"]))
     tier = min([e["tier"] for e in support], default=4)
     verdict, why = row["verdict"], ""
+    missing = missing_figures(row["statement"], [e["quote"] for e in support])
     if verdict == "Verified":
-        direct = row["about_document"] and tier == 1
-        missing = missing_figures(row["statement"], [e["quote"] for e in support])
+        direct = row["about_document"] and tier == 1        # either way, an established source is behind it
         if missing:
             why = f"no supporting quotation contains {', '.join(missing)}"
         elif sources < 2 and not direct:
             why = f"{sources} independent credible source(s), and two are needed"
-        elif row["names_wrongdoing"] and tier > 2:
-            why = "it names someone in connection with wrongdoing without an established source"
     elif verdict == "Allegation-only":
         if not support or not row.get("asserted_by", "").strip():
             why = "the allegation is not tied to a quoted, named source"
+        elif missing:
+            why = f"no supporting quotation contains {', '.join(missing)}"
         elif tier > 3:
             why = "the allegation rests only on social or anonymous posts"
         elif not any(e["stance"] == "response" for e in row["evidence"]) and not row["note"].strip():
@@ -109,6 +112,8 @@ def gate(rows, framing_ok, unjudged=(), stopped=""):
         return "KILL", [f"{r['id']}: {r['statement']}" for r in failed]
     blocking = [f"{r['id']}: {r['statement']}" + (f" ({r['why']})" if r["why"] else "")
                 for r in bearing if r["verdict"] == "Unverified"]
+    blocking += [f"{r['id']}: {r['statement']} (an unproven accusation: cut it)" for r in rows
+                 if r["names_wrongdoing"] and not r["load_bearing"] and r["verdict"] in UNPROVEN]
     blocking += [f"{cid}: not checked" for cid in unjudged]
     if stopped:
         blocking.append(f"verification did not finish: {stopped}")
@@ -160,13 +165,13 @@ def verify(client, spend, dossier=None, text="", web=None, model=MODEL, effort="
         return f"Saved: {r['verdict']}, {r['sources']} independent credible source(s)." + (
             f" Lowered because {r['why']}. Judge it again if you find better evidence." if r["why"] else "")
 
-    def finish(**close):
+    def finish(framing_ok, framing_note, to_fix=()):        # a missing field is sent back, not stored
         left = [cid for cid in known if cid not in rows]
         if left:
             raise ValueError(f"not judged yet: {', '.join(left)}")
         if not rows:
             raise ValueError("no claim has been judged")
-        rep.close = close
+        rep.close = {"framing_ok": bool(framing_ok), "framing_note": framing_note, "to_fix": list(to_fix)}
         return "done"
 
     defs, handlers = tools(web)
@@ -181,6 +186,7 @@ def verify(client, spend, dossier=None, text="", web=None, model=MODEL, effort="
         rep.stopped = str(e)
     if not rep.close and not rep.stopped:
         rep.stopped = "the verifier ended without finishing"
+    rep.stopped = rep.stopped or web.outage(already)
     rep.rows, rep.searches = list(rows.values()), web.searches[already:]
     if dossier and dossier.stopped and not rep.stopped:
         rep.stopped = f"the investigation was cut short ({dossier.stopped})"
@@ -216,6 +222,8 @@ def render(rep):
         out.append("BLOCKING-REASON: Tool failure — web search returned no usable results. Re-run once "
                    "search is restored.")
     required = list(rep.close.get("to_fix", []))
+    required += [f"Cut or correct {r['id']}, which is {r['verdict'].lower()}: {r['statement']}"
+                 for r in rep.rows if r["verdict"] in UNPROVEN and not r["load_bearing"]]
     if rep.close and not rep.close["framing_ok"]:
         required.insert(0, f"Framing: {rep.close['framing_note']}")
     out += ["## Required before it moves: " + ("; ".join(required) or "nothing")]

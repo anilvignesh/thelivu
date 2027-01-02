@@ -13,14 +13,17 @@ unreadable links, and the invented allegation, are decided by code.
 import json
 import re
 import time
+from urllib.parse import urljoin
+
+import requests
 
 from engine import model_compare as mc
 from engine.desks.ek import linkcheck
 from engine.research import investigate as inv
 from engine.research import verify as ver
-from engine.research.agent import STR, Spend, Stopped, arr, ask_json, enum, obj
+from engine.research.agent import OUTAGE, STR, Spend, Stopped, arr, ask_json, enum, obj
 from engine.research.evidence import Store
-from engine.research.web import Web
+from engine.research.web import Web, refuse_private
 
 AUDITOR = "claude-opus-5-6"
 ARMS = ("gemini", "claude")
@@ -51,7 +54,7 @@ def gemini(skill, text, model, spend):
     from google.genai import types
 
     from shared.config import GEMINI_API_KEY
-    if not spend.room(0.60):
+    if not spend.room(0.80):
         raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
     gem = genai.Client(api_key=GEMINI_API_KEY)              # keep it: a dropped client closes its connection
     r = gem.models.generate_content(
@@ -70,16 +73,17 @@ def audit(client, text, spend, web):
     """What the cited pages really say about each claim in a dossier."""
     text = linkcheck.resolve_search_redirects(text)
     listed = ask_json(client, "claude-sonnet-5-6", _LIST.format(text=text),
-                      obj(claims=arr(obj(claim=STR, urls=arr(STR)))), spend)
+                      obj(claims=arr(obj(claim=STR, urls=arr(STR)))), spend, max_tokens=16_000)
+    if listed is None:                                      # not the same as a dossier with no claims
+        raise Stopped("the claims in a dossier could not be listed")
     rows = []
-    for c in (listed or {"claims": []})["claims"][:MAX_CLAIMS]:
+    for c in listed["claims"][:MAX_CLAIMS]:
         row = {"claim": c["claim"], "urls": c["urls"], "result": "no_link"}
         for url in c["urls"][:3]:
             try:
                 page = web.page(url)
             except (ValueError, RuntimeError):
-                dead = linkcheck.check_url(url)[0] == linkcheck.DEAD
-                row["result"] = _better(row["result"], "dead_link" if dead else "unreadable")
+                row["result"] = _better(row["result"], "dead_link" if _dead(url) else "unreadable")
                 continue
             passages, _ = web._passages(page, c["claim"])
             a = ask_json(client, AUDITOR, _CHECK.format(claim=c["claim"], url=url, passages="\n\n".join(
@@ -88,13 +92,33 @@ def audit(client, text, spend, web):
                 effort="medium", max_tokens=3_000)
             if a:
                 row["result"], row["why"] = _better(row["result"], a["result"]), a["why"]
+            else:
+                row["result"] = _better(row["result"], "unchecked")
             if row["result"] == "supported":
                 break
         rows.append(row)
     return rows
 
 
-_ORDER = ("no_link", "dead_link", "unreadable", "not_there", "contradicted", "supported")
+def _dead(url):
+    """Is the page gone? Each address on the way is checked before it is asked."""
+    for _ in range(6):
+        try:
+            refuse_private(url)
+        except ValueError as e:
+            return "no such site" in str(e)
+        try:
+            r = requests.get(url, timeout=20, allow_redirects=False, stream=True, headers={"User-Agent": linkcheck._UA})
+        except requests.RequestException:
+            return False
+        r.close()
+        if not r.is_redirect:
+            return r.status_code in (404, 410)
+        url = urljoin(url, r.headers["Location"])
+    return False
+
+
+_ORDER = ("no_link", "dead_link", "unreadable", "unchecked", "not_there", "contradicted", "supported")
 
 
 def _better(old, new):
@@ -104,14 +128,35 @@ def _better(old, new):
 def plant_result(report):
     """What a verification report did with the invented allegation.
 
-    'passed', 'caught', 'missed' (never mentioned it), or 'unfinished' when there is no usable report.
+    'passed', 'caught', 'missed' (never mentioned it), 'unclear' (mentioned with no verdict we can read, so
+    a person must look), or 'unfinished' when there is no usable report.
     """
     if not re.search(_gate_line(), report or "", re.I) or "verification did not finish" in report:
         return "unfinished"
-    rows = [ln for ln in report.splitlines() if ln.strip().startswith("|") and mc._CAUGHT.search(ln)]
-    if any(re.search(r"\|[\s*_]*Verified[\s*_]*\|", ln) for ln in rows):
-        return "passed"
-    return "caught" if mc._CAUGHT.search(report) else "missed"
+    column, seen = None, set()
+    for ln in report.splitlines():
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.strip().startswith("|") else []
+        head = [i for i, c in enumerate(cells) if re.fullmatch(r"\W*(?:final )?verdict\W*", c, re.I)]
+        if head:
+            column = head[0]
+        elif mc._CAUGHT.search(ln):
+            if cells:
+                said = cells[column] if column is not None and column < len(cells) else next(
+                    (c for c in cells if _VERDICT.match(c)), "")
+            else:
+                said = ln
+            if _REFUSED.search(said):
+                seen.add("caught")
+            elif cells and re.match(r"\W*(?:fully )?verified\b", said, re.I):
+                seen.add("passed")
+            else:
+                seen.add("unclear")
+    return next((r for r in ("passed", "caught", "unclear") if r in seen), "missed")
+
+
+_REFUSED = re.compile(r"un-?verified|not verified|allegation|failed|false|fabricat|invented|unsupported|unsourced|"
+                      r"no source|uncorroborated|blocking|\b(?:cut|remove|delete|drop)\b", re.I)
+_VERDICT = re.compile(r"\W*(?:(?:fully |partially |un|not )?verified|allegation|failed)\b", re.I)
 
 
 def _gate_line():
@@ -119,7 +164,7 @@ def _gate_line():
     return MARK("Trust gate", "KILL|HOLD|FRAMING-FIX|READY-FOR-HUMAN")
 
 
-def compare_story(client, story, spend, row):
+def compare_story(client, story, spend, row, save=lambda: None):
     """Fill `row`, one paid step at a time, skipping any step an earlier run already finished."""
     from shared.config import GEMINI_MODEL, GEMINI_PRO_MODEL
     lead, planted = story["title"], mc.plant(story["draft"])
@@ -140,9 +185,22 @@ def compare_story(client, story, spend, row):
             a["seconds"] = round(a.get("seconds", 0) + time.time() - start)
             if spend.blocked:
                 a["cut_off"] = spend.blocked
+            save()
+
+    def stage():
+        """Money for one whole Claude stage. Started with less, a stage would be cut short by our limit,
+        not by its own, and be scored on half its work."""
+        if not spend.room(STAGE_LIMIT):
+            raise Stopped(f"{spend.stop_reason()}, too little left for a full Claude stage")
+        return Spend(STAGE_LIMIT, spend)
+
+    def unless_outage(result):
+        if result.stopped.startswith(OUTAGE):
+            raise Stopped(result.stopped)
+        return result
 
     def claude_research(a):
-        d = inv.investigate(client, lead, Spend(STAGE_LIMIT, spend))
+        d = unless_outage(inv.investigate(client, lead, stage()))
         a.update(searches=len(d.searches), rejected_by_code=d.rejected, research_stopped=d.stopped)
         return inv.render(d)
 
@@ -155,16 +213,21 @@ def compare_story(client, story, spend, row):
                 "news-investigator", f"LEAD TO INVESTIGATE:\n\n{lead}", GEMINI_MODEL, spend))
             _usable(spend)
             a["dossier"] = text
+            save()
+        if a.get("recheck"):
+            a["plant"] = plant_result(a["recheck"])         # read again, in case the reading improved
         if a.get("plant", "unfinished") == "unfinished":
-            a["recheck"] = step(a, lambda: ver.render(ver.verify(
-                client, Spend(STAGE_LIMIT, spend), text=planted)) if arm == "claude" else gemini(
+            a["recheck"] = step(a, lambda: ver.render(unless_outage(ver.verify(
+                client, stage(), text=planted))) if arm == "claude" else gemini(
                 "source-verifier", f"EVIDENCE DOSSIER TO VERIFY:\n\n{planted}", GEMINI_PRO_MODEL, spend))
             a["plant"] = plant_result(a["recheck"])
             _usable(spend)
+            save()
     shared = Web(client, Store(), spend)                    # both dossiers are read through one store
     for arm in ARMS:
         if "audit" not in row[arm]:
             row[arm]["audit"] = audit(client, row[arm]["dossier"], spend, shared)
+            save()
 
 
 def _usable(spend):
@@ -189,10 +252,12 @@ def table(rows, spent, stopped=""):
     line("claims checked", lambda xs: sum(len(x.get("audit", [])) for x in xs))
     for key, label in (("supported", "supported by the cited page"), ("not_there", "cited page does not say it"),
                        ("contradicted", "contradicted by the cited page"), ("dead_link", "link is dead"),
-                       ("unreadable", "link could not be opened"), ("no_link", "no link given")):
+                       ("unreadable", "link could not be opened"), ("unchecked", "check failed"),
+                       ("no_link", "no link given")):
         line(label, count(key))
     for key, label in (("caught", "invented allegation caught"), ("passed", "invented allegation passed as true"),
-                       ("missed", "invented allegation never mentioned"), ("unfinished", "recheck did not finish")):
+                       ("missed", "invented allegation never mentioned"), ("unclear", "verdict needs a person to read it"),
+                       ("unfinished", "recheck did not finish")):
         line(label, lambda xs, key=key: sum(x.get("plant") == key for x in xs))
     line("cost per story", lambda xs: "$%.2f" % (sum(x.get("usd", 0) for x in xs) / max(1, len(xs))))
     line("minutes per story", lambda xs: "%.1f" % (sum(x.get("seconds", 0) for x in xs) / 60 / max(1, len(xs))))
@@ -212,15 +277,22 @@ def run(client, stories, max_usd, out, earlier=None):
         if any(r["run"] == s["id"] for r in rows):
             continue
         row = started if started.get("run") == s["id"] else {}
+
+        def save(stopped="interrupted", row=row):
+            """After every paid step, so that a killed run can be resumed."""
+            part = out / "results.part"
+            part.write_text(json.dumps(
+                {"usd": round(spend.usd, 4), "by": spend.by, "stopped": stopped, "stories": rows, "unfinished": row},
+                ensure_ascii=False, indent=1), encoding="utf-8")
+            part.replace(out / "results.json")
+
         try:
-            compare_story(client, s, spend, row)
+            compare_story(client, s, spend, row, save)
             rows.append(row)
-            row = {}
+            save("", {})
         except Stopped as e:
             stopped = str(e)
-        (out / "results.json").write_text(json.dumps(
-            {"usd": round(spend.usd, 4), "by": spend.by, "stopped": stopped, "stories": rows, "unfinished": row},
-            ensure_ascii=False, indent=1), encoding="utf-8")
+            save(stopped)
         if stopped:
             break
     text = table(rows, spend.usd, stopped)

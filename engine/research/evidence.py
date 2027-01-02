@@ -29,16 +29,26 @@ _WORDS = {w: str(n) for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen twenty".split())}
 _NUMBER = re.compile(r"\d+(?:,\d+)*(?:\.\d+)?")
+# "2000" beside one of these is an amount or a count, not a year.
+_MONEY = re.compile(r"(?:[₹$€£]|\bRs\.?|\bINR|\bUSD)\s*$", re.I)
+_UNIT = re.compile(r"\s*-?\s*(?:%|(?:per ?cent|crores?|cr|lakhs?|thousand|million|billion|rupees|dollars|tonnes?|tons?|"
+                   r"quintals?|kgs?|kms?|kilomet\w+|met(?:re|er)s?|litres?|acres?|hectares?|cents|mw|people|persons|"
+                   r"famil\w+|farmers|workers|students|children|women|men|houses|homes|villages|cases|deaths|patients|"
+                   r"votes|voters|employees|trees|schools|posts|units)\b|കോടി|ലക്ഷം|രൂപ|करोड़|लाख|रुपये)", re.I)
 
 
-def figures(text):
+def figures(text, years=False):
     """Numbers worth checking. Single digits and plain years are too common to mean much."""
     out = set()
-    for raw in _NUMBER.findall(unicodedata.normalize("NFKC", text or "")):
+    text = unicodedata.normalize("NFKC", text or "")
+    for m in _NUMBER.finditer(text):
+        raw = m.group()
         n = raw.replace(",", "")
         if "." in n:
             n = n.rstrip("0").rstrip(".")
-        if len(n) > 1 and not re.fullmatch(r"(?:19|20)\d\d", n):
+        year = (re.fullmatch(r"(?:19|20)\d\d", raw) and not _MONEY.search(text[:m.start()][-8:])
+                and not _UNIT.match(text, m.end()))
+        if len(n) > 1 and (years or not year):
             out.add(n)
     return out
 
@@ -47,7 +57,7 @@ def missing_figures(statement, quotes):
     """Figures the statement gives that none of its quotes contain."""
     have = set()
     for q in quotes:
-        have |= figures(q)
+        have |= figures(q, years=True)
         have |= {_WORDS[w] for w in re.findall(r"[a-z]+", q.lower()) if w in _WORDS}
     return sorted(figures(statement) - have)
 
@@ -136,21 +146,23 @@ def cap_tier(url, claimed):
 _WIRES = {
     "PTI": r"\bPTI\b|Press Trust of India", "ANI": r"\bANI\b|Asian News International",
     "IANS": r"\bIANS\b", "UNI": r"\bUNI\b", "Reuters": r"\bReuters\b", "AFP": r"\bAFP\b",
-    "AP": r"\(AP\)|Associated Press", "PIB": r"\bPIB\b|Press Information Bureau",
+    "AP": r"AP(?=\)\s*(?:[-–—:]|\n|$))|Associated Press", "PIB": r"\bPIB\b|Press Information Bureau",
 }
 
 
 def wire(text):
     """The agency a story was taken from, judged by its byline or credit line.
 
-    Only the edges are read: 'the minister told PTI' in the middle of a paper's own report
-    does not make the report a wire story.
+    Only the edges are read, and only credits count: 'the minister told news agency PTI' in a
+    paper's own report does not make the report a wire story.
     """
     t = (text or "").strip()
     edges = t[:700] + "\n" + (t[-300:] if len(t) > 1000 else "")
     for name, rx in _WIRES.items():
-        credit = (rf"(?:^|\n)\W*(?i:by\s+)?(?:{rx})\W*(?:\n|$)|\((?:{rx})\)|"
-                  rf"(?i:source|inputs? from|with|published by|agency|credit)\s*:?\s*(?:{rx})")
+        credit = (rf"(?:^|\n)\W*(?i:(?:by|with|source|credit|agency|published by)\b\s*:?\s*)?(?:{rx})\W*(?:\n|$)|"
+                  rf"(?<!India )(?<!International )(?<!Service )(?<!Bureau )(?<!agency )\((?:{rx})\)|"
+                  rf"(?i:source|credit|agency)\s*:\s*(?:{rx})|(?i:inputs? from)\s+(?i:(?:news )?agency\s+)?(?:{rx})|"
+                  rf"(?i:with)\s+(?:{rx})\s+(?i:inputs?)")
         if re.search(credit, edges):
             return name
     return None
@@ -170,6 +182,31 @@ def same_copy(a, b):
 
 
 # ── the store ────────────────────────────────────────────────────────────────
+
+def _inside(text, i):
+    """Does position i fall within a word or a number?"""
+    if not 0 < i < len(text):
+        return False
+    a, b = text[i - 1], text[i]
+    if a.isdigit() and b.isdigit():
+        return True
+    if b in ".," and a.isdigit() or a in ".," and b.isdigit():
+        return bool(re.match(r"\d[.,]\d", text[i - 1:i + 2]) or i > 1 and re.match(r"\d[.,]\d", text[i - 2:i + 1]))
+    return _letter(a) and _letter(b)
+
+
+def _letter(ch):
+    return ch.isalpha() or unicodedata.category(ch).startswith("M")      # vowel signs in Indian scripts
+
+
+def _find(text, piece, at=0):
+    """Where the piece stands as whole words and whole numbers, or -1."""
+    while (at := text.find(piece, at)) >= 0:
+        if not _inside(text, at) and not _inside(text, at + len(piece)):
+            return at
+        at += 1
+    return -1
+
 
 @dataclass
 class Page:
@@ -193,7 +230,7 @@ class Page:
             return False
         at = 0
         for p in pieces:
-            at = self.norm.find(p, at)
+            at = _find(self.norm, p, at)
             if at < 0:
                 return False
             at += len(p)
@@ -202,7 +239,7 @@ class Page:
     def around(self, quote, width=500):
         """The passage as it stands on the page, so a checker sees what surrounds the quote."""
         first = next((p for p in (normalise(x) for x in _ELISION.split(quote or "")) if p), "")
-        at = self.norm.find(first)
+        at = _find(self.norm, first) if first else -1
         if at < 0:
             return ""
         return self.norm[max(0, at - width):at + len(normalise(quote)) + width]
@@ -268,18 +305,23 @@ class Store:
 
     def dump(self):
         seen = {}
-        for ps in self.pages.values():
+        for key, ps in self.pages.items():
             for p in ps:
-                seen[(p.url, p.sha256)] = {
+                row = seen.setdefault((p.url, p.sha256), {
                     "url": p.url, "title": p.title, "date": p.date, "via": p.via, "sha256": p.sha256,
-                    "fetched_at": p.fetched_at, "truncated": p.truncated, "text": p.text}
+                    "fetched_at": p.fetched_at, "truncated": p.truncated, "text": p.text, "held_as": []})
+                row["held_as"].append(key)                  # it may have been asked for by another address
         return list(seen.values())
 
     @classmethod
     def load(cls, rows):
         s = cls()
         for r in rows:
-            s.add(Page(**{k: v for k, v in r.items() if k != "sha256"}))
+            page = s.add(Page(**{k: v for k, v in r.items() if k not in ("sha256", "held_as")}))
+            for key in r.get("held_as", []):
+                held = s.pages.setdefault(key, [])
+                if not any(p.sha256 == page.sha256 for p in held):
+                    held.append(page)
         return s
 
 

@@ -25,7 +25,7 @@ exists or says what is claimed, and that has gone wrong before: one piece cited 
 | Rule | Where |
 |---|---|
 | A quotation must be on the page it names, word for word | `evidence.Page.has` |
-| Every figure in a claim must be in one of its quotations | `evidence.missing_figures` |
+| Every figure in a fact or allegation must be in one of its quotations (plain years are not checked) | `evidence.missing_figures` |
 | One owner, one agency story or copied text counts as one source | `evidence.Store.independent` |
 | Only official sites can be graded primary, and only listed outlets count towards the two sources a claim needs | `evidence.cap_tier` |
 | The gate (KILL, HOLD, FRAMING-FIX, READY-FOR-HUMAN) is worked out from the evidence, not written by the model | `verify.gate` |

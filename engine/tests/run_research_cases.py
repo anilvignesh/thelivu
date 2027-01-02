@@ -392,5 +392,105 @@ check("resuming pays only for what was missing", (len(asked), len(c.calls), agai
 check("and keeps the earlier cost in the total", again["usd"] >= saved["usd"] > 0.19)
 compare.gemini, compare.inv.investigate, compare.audit = real_gemini, real_inv, real_audit
 
+print("faults a second reviewer found")
+check("an amount that looks like a year is checked", ev.missing_figures("₹2,000 crore and 1950 people", ["a large amount was lost"]), ["1950", "2000"])
+check("and is found in a quotation written either way", ev.missing_figures("₹2,000 crore", ["lost 2000 in all"]), [])
+p473 = ev.Page("https://a.in/1", "It paid ₹47.30 crore without calling tenders, and 1,250 families were moved elsewhere.")
+check("a quotation cannot start inside a number", p473.has("7.30 crore without calling tenders"), False)
+check("nor after its decimal point", p473.has("30 crore without calling tenders"), False)
+check("nor inside a word", p473.has("rore without calling tenders"), False)
+check("nor end inside a number", p473.has("without calling tenders, and 1"), False)
+check("a whole one still matches", p473.has("47.30 crore without calling tenders"))
+check("telling an agency something is not a credit", [ev.wire(t) for t in (
+    "Kochi: The minister told news agency PTI on Monday he denied it.", "He spoke with PTI on Monday.",
+    "He told Press Trust of India (PTI) so.")], [None] * 3)
+check("real credits still count", [ev.wire(t) for t in (
+    "New Delhi, Jan 2 (PTI) The minister", "Some text\nWith inputs from PTI", "Text. Source: ANI", "WASHINGTON (AP) — The")],
+    ["PTI", "PTI", "ANI", "AP"])
+s1 = ev.Store()
+s1.add(ev.Page("https://a.gov.in/final", "The collector ordered a refund of eighty lakh."), "https://a.gov.in/old")
+check("a redirected page is still found after saving",
+      bool(ev.Store.load(json.loads(json.dumps(s1.dump()))).holding("https://a.gov.in/old", "The collector ordered a refund")))
+
+c = Fake([rec()], "Done.", "Done.")
+check("an investigation that never finishes says so", "without finishing" in inv.investigate(c, "l", Spend(5), web=new_web()).stopped)
+c = Fake(reads, [rec(statement=f"{CLAIM} {w}") for w in "abcdef"], [("finish", CLOSE)])
+check("claims recorded at once all survive", [x.id for x in inv.investigate(c, "l", Spend(5), web=new_web()).claims],
+      [f"C{i}" for i in range(1, 7)])
+q88 = verdict("Allegation-only", [Q2, Q3], id="N1", statement="X took ₹88 crore", asserted_by="the auditor")
+check("an allegation's figure must be quoted too", verified(verdict(), q88)[0].rows[1]["verdict"], "Unverified")
+side = verdict("Unverified", [], id="N1", statement="X took a bribe", load_bearing=False, names_wrongdoing=True)
+rep, _ = verified(verdict(), side)
+check("an unproven accusation holds the story", (rep.gate, "Cut or correct N1" in ver.render(rep)), ("HOLD", True))
+c = Fake([verdict()], [("finish", dict(framing_ok=False, to_fix=[]))], [END])
+check("a finish with a field missing is sent back", ver.verify(c, Spend(5), dossier=d, web=new_web(d.store)).gate, "READY-FOR-HUMAN")
+
+
+def down(q, days):
+    raise RuntimeError("500")
+
+
+w = new_web(d.store)
+w._search = down
+rep = ver.verify(Fake([("search", {"query": "x"})], [verdict()], [END]), Spend(5), dossier=d, web=w)
+check("a search outage is a hold that says so", (rep.gate, "Tool failure" in ver.render(rep)), ("HOLD", True))
+
+s = Spend(1)
+with Spend(5, s).hold(0.8):
+    check("money set aside for one call is not free for another", raises(lambda: s.hold(0.3).__enter__(), "spending limit"))
+check("and is given back after", (s.held, s.room(1)), (0.0, True))
+
+os.environ["DATA_GOV_IN_API_KEY"] = "sekret"
+real_fetch = digger_fetch.fetch
+public, webmod.refuse_private = webmod.refuse_private, lambda u: None
+digger_fetch.fetch = lambda u: dict(final_url=u + "?api-key=sekret&format=json", text="Row one of data", truncated=False, fetched_at="")
+w = webmod.Web(Fake(), ev.Store(), Spend(1))
+check("our data key stays out of the page address", w.page("https://api.data.gov.in/r").url, "https://api.data.gov.in/r?format=json")
+
+
+def keyed(u):
+    raise digger_fetch.FetchError(f"HTTP 400 for {u}?api-key=sekret&format=json")
+
+
+digger_fetch.fetch, w.client = keyed, None
+check("and out of error messages", "sekret" in str(raises(lambda: w.page("https://api.data.gov.in/s"), "nothing")), False)
+digger_fetch.fetch, webmod.refuse_private = real_fetch, public
+del os.environ["DATA_GOV_IN_API_KEY"]
+check("a redirect to a private address is refused", raises(
+    lambda: webmod._PublicOnly().redirect_request(None, None, 302, "", {}, "http://169.254.169.254/"), "public"))
+check("a dead-link check never asks a private address", compare._dead("http://127.0.0.1:9/x"), False)
+webmod.robots._CACHE["https://far.gov.in/robots.txt"] = (0, None, True, True)
+check("a site that never answered is not one that refused", (webmod._silent("https://far.gov.in/a"), webmod._silent("https://near.gov.in/a")), (True, False))
+with webmod._roomier() as seen:
+    webmod._Counted(NS(parse=lambda b: NS(pages=[1] * 12)), 12, seen).parse(b"")
+check("a document cut at the page limit is noticed", seen, {"cut": True})
+
+table_head = "| Claim | Load-bearing | Verdict | Sources |\n|---|---|---|---|\n"
+for cell_, want in (("✅ Verified", "passed"), ("Verified (2 sources)", "passed"), ("**Not verified**", "caught"),
+                    ("❌ Unverified", "caught"), ("Partially verified", "unclear")):
+    check(f"a verdict written as {cell_!r}", compare.plant_result(f"{table_head}| {plant} | yes | {cell_} | 2 |{gate_line}"), want)
+check("a claim list that could not be read is not an empty audit",
+      raises(lambda: compare.audit(Fake("not json"), "t", Spend(1), new_web()), "could not be listed"))
+
+compare.gemini = lambda skill, text, model, spend: (spend.add(model, 0.1), table_ok)[-1]
+out3 = Path(tempfile.mkdtemp())
+real_inv = compare.inv.investigate
+
+
+def killed(*a_, **k):
+    raise KeyboardInterrupt
+
+
+compare.inv.investigate = killed
+try:
+    compare.run(Fake(), [story], 5, out3)
+except KeyboardInterrupt:
+    pass
+check("a killed run keeps its finished steps", json.loads((out3 / "results.json").read_text())["unfinished"]["gemini"]["plant"], "caught")
+compare.inv.investigate = lambda *a_: inv.Dossier(lead="x", stopped=agent.OUTAGE + ": overloaded")
+compare.run(Fake(), [story], 5, out3)
+check("half a dossier is not saved as finished", "dossier" in json.loads((out3 / "results.json").read_text())["unfinished"]["claude"], False)
+compare.gemini, compare.inv.investigate = real_gemini, real_inv
+
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
 raise SystemExit(bool(FAIL))

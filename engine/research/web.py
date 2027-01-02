@@ -14,6 +14,7 @@ import os
 import re
 import socket
 import threading
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -22,7 +23,8 @@ from urllib.parse import urlsplit
 import requests
 
 from engine.digger import fetch as digger_fetch
-from engine.research.agent import STR, arr, ask_json, create, obj
+from engine.digger import robots
+from engine.research.agent import STR, arr, ask_json, create, obj, tokens_in
 from engine.research.evidence import Page
 
 log = logging.getLogger("research.web")
@@ -30,6 +32,8 @@ READER = "claude-haiku-5-5"
 CHUNK = 150_000                # characters per reader call; keeps Haiku under its long-prompt price
 MAX_PAGE = 900_000
 RAW_WINDOW = 6_000
+FETCH_TOKENS = 60_000          # the most Claude's fetcher returns of one page
+SIDE_CALL = 0.05               # USD set aside for one search or fetch run by Haiku; they cost about 0.01
 
 
 # ── search ───────────────────────────────────────────────────────────────────
@@ -108,20 +112,55 @@ def refuse_private(url):
         raise ValueError(f"not a public address: {u.hostname}")
 
 
+class _PublicOnly(urllib.request.HTTPRedirectHandler):
+    """Checks each redirect before it is followed."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        refuse_private(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _without_key(text):
+    """The digger adds our data.gov.in key to that site's addresses. Nobody else may see it."""
+    return re.sub(r"(?i)([?&])api-key=[^&\s]*&?", r"\1", text)
+
+
+class _Counted:
+    """A PDF parser that notes when it stopped at its page limit, which the digger does not report."""
+    def __init__(self, parser, limit, seen):
+        self.parser, self.limit, self.seen = parser, limit, seen
+
+    def parse(self, data):
+        r = self.parser.parse(data)
+        self.seen["cut"] = len(getattr(r, "pages", None) or []) >= self.limit
+        return r
+
+    def close(self):
+        self.parser.close()
+
+
 _fetch_lock = threading.Lock()   # the digger's fetcher keeps module state and is not thread-safe
 
 
 @contextmanager
 def _roomier():
     """The digger's limits fit a 945 MB server and stop a CAG report at page 40. Lift them here
-    only, and put them back."""
-    want = {"MAX_TEXT_CHARS": MAX_PAGE, "MAX_PDF_PAGES": 400, "MAX_PDF_BYTES": 60_000_000}
+    only, guard its redirects, and put everything back. Yields {"cut": True} once a PDF hits a page limit."""
+    seen, new_parser = {}, digger_fetch._new_parser
+
+    def counted(ocr=False):
+        return _Counted(new_parser(ocr), digger_fetch.OCR_MAX_PAGES if ocr else digger_fetch.MAX_PDF_PAGES, seen)
+
+    want = {"MAX_TEXT_CHARS": MAX_PAGE, "MAX_JSON_CHARS": MAX_PAGE, "MAX_PDF_PAGES": 400,
+            "MAX_PDF_BYTES": 60_000_000, "_new_parser": counted}
     old = {k: getattr(digger_fetch, k) for k in want}
+    opener = urllib.request._opener
+    urllib.request.install_opener(urllib.request.build_opener(_PublicOnly))
     for k, v in want.items():
         setattr(digger_fetch, k, v)
     try:
-        yield
+        yield seen
     finally:
+        urllib.request.install_opener(opener)
         for k, v in old.items():
             setattr(digger_fetch, k, v)
 
@@ -157,8 +196,13 @@ class Web:
             raise ValueError("empty query")
         if self.spend.closing:
             raise ValueError("search is closed because the budget is nearly used. Work with what you have")
-        rows, usd = self._search(query, days) if self._search else self._claude_search(query, days)
-        self.spend.add(f"search:{self.name}", usd)
+        try:
+            with self.spend.hold(0.01):                     # the search fee itself
+                rows, usd = self._search(query, days) if self._search else self._claude_search(query, days)
+                self.spend.add(f"search:{self.name}", usd)
+        except Exception as e:
+            self.searches.append({"query": query, "results": 0, "error": f"{type(e).__name__}: {str(e)[:150]}"})
+            raise
         self.searches.append({"query": query, "results": len(rows)})
         if not rows:
             return "No results. Try other words, a local-language query, or the name of the record."
@@ -170,10 +214,16 @@ class Web:
                        + (f"published {date}\n" if date else "") + text[:900].strip())
         return "\n\n---\n\n".join(out)
 
+    def outage(self, since=0):
+        """Why nothing could be searched, or ''. A search that ran and found nothing is not an outage."""
+        ran = self.searches[since:]
+        return (f"Tool failure: every web search failed ({ran[-1]['error']})"
+                if ran and all(s.get("error") for s in ran) else "")
+
     def _claude_search(self, query, days):
         q = f"{query} (past {days} days)" if days else query
         r = create(
-            self.client, self.spend, model=READER, max_tokens=2_000, output_config={"effort": "low"},
+            self.client, self.spend, SIDE_CALL, model=READER, max_tokens=2_000, output_config={"effort": "low"},
             tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}],
             messages=[{"role": "user", "content": f"Search the web for exactly this, once, then reply only "
                        f"with 'done':\n{q}"}])
@@ -203,30 +253,33 @@ class Web:
             raise
         except Exception as e:                              # noqa: BLE001
             # A site that refused us by rule is not asked again through another door.
-            refused = "robots" in str(e).lower() or "bot detection" in str(e).lower()
+            # No answer at all is not a refusal, though the digger words both as one.
+            said, silent = str(e).lower(), "robots" in str(e).lower() and _silent(url)
+            refused = "bot detection" in said or "robots" in said and not silent
             page = None if refused else self._claude_fetch(url)
             if page is None:
-                self.failed[key] = f"could not open {url}: {str(e)[:200]}"
+                why = "the site did not answer" if silent else _without_key(str(e))[:200]
+                self.failed[key] = f"could not open {url}: {why}"
                 raise RuntimeError(self.failed[key]) from e
         return self.store.add(page, url)
 
     def _fetch_direct(self, url):
         refuse_private(url)
-        with _fetch_lock, _roomier():
+        with _fetch_lock, _roomier() as seen:
             d = digger_fetch.fetch(url)
-        refuse_private(d["final_url"])
         m = _TITLE.search(d["text"])
-        return Page(d["final_url"], d["text"], m.group(1).strip() if m else "", "", "direct",
-                    d["fetched_at"], d["truncated"])
+        cut = d["truncated"] or seen.get("cut", False) or "... [truncated at" in d["text"][-60:]
+        return Page(_without_key(d["final_url"]).rstrip("?&"), d["text"], m.group(1).strip() if m else "", "",
+                    "direct", d["fetched_at"], cut)
 
     def _claude_fetch(self, url):
         if self.client is None:
             return None
         try:
             r = create(
-                self.client, self.spend, model=READER, max_tokens=1_000, output_config={"effort": "low"},
+                self.client, self.spend, SIDE_CALL, model=READER, max_tokens=1_000, output_config={"effort": "low"},
                 tools=[{"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": 1,
-                        "max_content_tokens": 60_000}],
+                        "max_content_tokens": FETCH_TOKENS}],
                 messages=[{"role": "user", "content": f"Fetch this page, then reply only with 'done': {url}"}])
         except Exception as e:                              # noqa: BLE001 - a fallback must not raise
             log.info("Claude fetch failed for %s: %s", url, e)
@@ -235,7 +288,8 @@ class Web:
             doc = getattr(getattr(b, "content", None), "content", None) if b.type == "web_fetch_tool_result" else None
             source = getattr(doc, "source", None)
             if getattr(source, "type", "") == "text" and source.data.strip():
-                return Page(url, source.data, getattr(doc, "title", "") or "", "", "claude-fetch", _now())
+                return Page(url, source.data, getattr(doc, "title", "") or "", "", "claude-fetch", _now(),
+                            tokens_in(source.data) > FETCH_TOKENS * 0.75)
         return None
 
     def read(self, url, question, start=None):
@@ -249,7 +303,7 @@ class Web:
             return (f"{e}\nThe search index holds this extract of it, which you may quote:\n\n"
                     f"{extract.text[:RAW_WINDOW]}")
         head = (f"{page.title}\n{page.url}\n{len(page.text):,} characters"
-                + (", CUT SHORT: the document is longer" if page.truncated else "")
+                + (", CUT SHORT: the document may go on beyond this" if page.truncated else "")
                 + (f", read via {page.via}" if page.via != "direct" else ""))
         if start is not None or len(page.text) <= RAW_WINDOW:
             at = max(0, int(start or 0))
@@ -274,6 +328,12 @@ class Web:
         if all(a is None for a in answers):                 # no usable answer: fall back to plain matching
             good = _windows(page.text, question)
         return good[:16], len(found) - len([p for p in found if page.has(p)])
+
+
+def _silent(url):
+    """True when robots.txt could not be reached at all, as when a site drops foreign connections."""
+    hit = robots._CACHE.get(robots._robots_url(url))
+    return bool(hit and len(hit) > 3 and hit[3])
 
 
 def _windows(text, question, width=700, limit=5):
