@@ -30,12 +30,12 @@ Lead Queue (7-day rolling, deduplicated)
     ↓ Telegraph Instant View + Telegram channel post
 ```
 
-Two AI providers. No cross-engine fallback:
+Two AI providers:
 - **Gemini 2.5 Flash** — research and investigation (news-investigator, beat-monitor, story-scout, story-tracker, source-scout)
 - **Gemini 2.5 Pro** — verification (source-verifier — highest-stakes stage, needs adversarial reasoning)
 - **Claude Sonnet** — judgment, writing, gates (everything else)
 
-If Gemini goes down, research pauses. If Claude goes down, writing pauses. Leads stay queued and resume automatically when the provider is back.
+If Gemini runs out of quota, research and verification run on Claude with web search until it is back (`THELIVU_GEMINI_BACKUP=0` turns this off). If Gemini is briefly down, research pauses. If Claude goes down, writing pauses. Leads stay queued and resume automatically when the provider is back.
 
 ---
 

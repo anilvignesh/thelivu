@@ -227,8 +227,8 @@ is proven, not before. `publishing/youtube.py` raises a clear message
     loop ballooned to ~400k input tokens/call (~95% of all spend). `_run_claude`
     caps tool rounds at 6 then forces a final answer, and prompt-caches the growing
     prefix. Keep both. Cost is dominated by these fallbacks, not routine research.
-14. **Research skills run on Gemini + Google Search with no cross-engine fallback
-    for QUOTA outages** (pause + queue) — BUT a Gemini *content block* (empty
+14. **When Gemini is out of quota, its skills run on Claude + web search**
+    (`_run_backup`, since 2027-01-02; short outages still pause + queue). Also, a Gemini *content block* (empty
     response / SAFETY) now falls back to Claude+web-search, because a block is
     permanent and an outage is transient. That's why named-politician stories that
     used to "return empty" now go through.

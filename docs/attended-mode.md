@@ -8,6 +8,9 @@ engine sat in a 22-hour crash loop producing nothing. This is the designed respo
 
 ## The decision
 
+> **Changed 2027-01-02 by Vignesh, for Gemini only.** When Gemini's quota, billing or key fails, research and verification run on Claude (the writing model) with Claude's own web search, and the engine keeps going (Vignesh, 2027-01-02). Each switch is recorded in the event feed and announced on Telegram once a day, Gemini is retried every hour, and the tokens and search fees count towards the daily budget. An answer made without a successful search is refused. Set `THELIVU_GEMINI_BACKUP=0` to go back to pausing. The rest of this
+> document still holds when Claude is out, when both are out, or when the backup fails.
+
 **No cross-engine fallback.** When a provider runs out of credit, the engine does
 **not** quietly reroute the work to a different model. It parks the work, tells Anil,
 and waits for him to run the cycle **attended** — at the terminal, with Claude Code,
