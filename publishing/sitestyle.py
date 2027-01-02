@@ -117,10 +117,11 @@ BASE_CSS = """
   @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
     ::view-transition-group(story-title), ::view-transition-group(story-art) { animation-duration: 460ms; animation-timing-function: var(--ease-out); }
-    ::view-transition-old(story-title) { animation-duration: 120ms; }
-    ::view-transition-new(story-title) { animation-duration: 320ms; }
-    ::view-transition-old(story-title), ::view-transition-new(story-title) { width: auto; height: 100%; }
-    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; }
+    /* the two headlines break differently, so only the new one is shown: it grows from where the old one stood */
+    ::view-transition-old(story-title) { display: none; }
+    ::view-transition-new(story-title) { animation: none; width: auto; height: 100%; }
+    ::view-transition-old(root) { animation-duration: 120ms; }
+    ::view-transition-new(root) { animation-duration: 300ms; }
   }
 
   /* the dark head of a page, then one column */
@@ -150,6 +151,11 @@ BASE_CSS = """
     .play .on path { animation: come-on 260ms var(--ease-out) backwards; animation-delay: calc(150ms + var(--x) * 800ms); }
     .play .was { animation: come-on 260ms var(--ease-out) backwards, go-out 340ms ease-in forwards;
       animation-delay: calc(150ms + var(--x) * 800ms), calc(1500ms + var(--i) * 1300ms); animation-fill-mode: both, forwards; }
+    /* in a list the same thing, quicker. `wait`: not seen yet, so still dark (set by script, so a page without it shows the finished drawing) */
+    .wait .on { opacity: 0; } .wait .bed { opacity: 1; }
+    .side.play .bed { animation-duration: 900ms; }
+    .side.play .on path { animation-delay: calc(60ms + var(--x) * 560ms); }
+    .side.play .was { animation-delay: calc(60ms + var(--x) * 560ms), calc(1050ms + var(--i) * 620ms); }
     @keyframes bed { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes come-on { from { opacity: 0; } to { opacity: 1; } }
     @keyframes go-out { from { opacity: 1; } to { opacity: 0; } }

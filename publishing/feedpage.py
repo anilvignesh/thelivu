@@ -98,11 +98,12 @@ _PAGE = """<!DOCTYPE html>
      turns down everything outside the light. With a mouse the light follows the pointer; on a phone it is a band across the screen. */
   .warm, .dark {{ position: sticky; top: 0; display: block; height: 100vh; margin-bottom: -100vh; pointer-events: none; --mx: 32vw; --my: 46vh; }}
   .warm {{ z-index: -1; background: radial-gradient(ellipse 120vw 34vh at 50% 46%, rgba(255, 224, 138, .15), transparent); }}
-  .dark {{ z-index: 1; mix-blend-mode: multiply; background: linear-gradient(#747A88 6%, #FFFFFF 27%, #FFFFFF 64%, #747A88 86%); }}
+  .dark {{ z-index: 1; mix-blend-mode: multiply; background: linear-gradient(#7E8492 6%, #FFFFFF 27%, #FFFFFF 64%, #7E8492 86%); }}
   @media (hover: hover) and (pointer: fine) {{
     .warm {{ background: radial-gradient(ellipse 44rem 24rem at var(--mx) var(--my), rgba(255, 224, 138, .22), rgba(255, 224, 138, .08) 50%, transparent); }}
-    .dark {{ background: radial-gradient(ellipse max(78vw, 54rem) 27rem at var(--mx) var(--my), #FFFFFF 52%, #A9AEBA 78%, #6E7482); }}
+    .dark {{ background: radial-gradient(ellipse max(78vw, 54rem) 27rem at var(--mx) var(--my), #FFFFFF 52%, #B0B5C0 78%, #7E8492); }}
   }}
+  .feed .art .off, .feed .art .bed {{ stroke: var(--haze); }}   /* so that what is missing is still seen outside the light */
   a.story:focus-visible {{ outline-offset: -6px; }}
   @media (forced-colors: active) {{ .warm, .dark {{ display: none; }} }}
 
@@ -191,9 +192,17 @@ _PAGE = """<!DOCTYPE html>
     /* a drawing plays once, when its story first comes into the light */
     if ('IntersectionObserver' in window) {{
       var stage = new IntersectionObserver(function(es) {{
-        es.forEach(function(e) {{ if (e.isIntersecting) {{ if (!e.target.dataset.seen) e.target.classList.add('play'); stage.unobserve(e.target); }} }});
-      }}, {{rootMargin: '-28% 0px -34% 0px'}});
-      var watch = function() {{ feed.querySelectorAll('.story:not(.seen) .side .art').forEach(function(a) {{ a.closest('.story').classList.add('seen'); stage.observe(a.parentNode); }}); }};
+        es.forEach(function(e) {{
+          if (!e.isIntersecting) return;
+          e.target.classList.remove('wait'); if (!e.target.dataset.seen) e.target.classList.add('play');
+          stage.unobserve(e.target);
+        }});
+      }}, {{rootMargin: '0px 0px -34% 0px'}});
+      var watch = function() {{
+        feed.querySelectorAll('.side:not([data-watched])').forEach(function(d) {{
+          d.dataset.watched = '1'; if (d.querySelector('.art')) {{ d.classList.add('wait'); stage.observe(d); }}
+        }});
+      }};
       watch(); new MutationObserver(watch).observe(feed, {{childList: true}});
     }}
     /* the light follows the pointer, a little behind it, and goes to whatever the keyboard reaches */
@@ -206,15 +215,16 @@ _PAGE = """<!DOCTYPE html>
         moving = Math.abs(tx - x) + Math.abs(ty - y) > .5;
         if (moving) requestAnimationFrame(step);
       }};
-      var aim = function(nx, ny) {{ tx = nx; ty = ny; if (!moving) {{ moving = true; requestAnimationFrame(step); }} }};
-      addEventListener('pointermove', function(e) {{
-        if (e.pointerType === 'touch') return;
-        var top = feed.getBoundingClientRect().top;   /* the layers start at the feed's top until they stick */
-        aim(e.clientX, e.clientY - Math.max(0, top));
-      }}, {{passive: true}});
+      /* the layers sit at the feed's top until they stick, so the light's height in them changes as the page scrolls */
+      var px = x, py = y, above = function() {{ return Math.max(0, feed.getBoundingClientRect().top); }};
+      var go = function() {{ if (!moving) {{ moving = true; requestAnimationFrame(step); }} }};
+      var aim = function(nx, ny) {{ px = nx; py = ny; tx = px; ty = py - above(); go(); }};
+      var keep = function() {{ var t = py - above(); y += t - ty; ty = t; go(); }};
+      addEventListener('scroll', keep, {{passive: true}}); addEventListener('resize', keep); keep();
+      addEventListener('pointermove', function(e) {{ if (e.pointerType !== 'touch') aim(e.clientX, e.clientY); }}, {{passive: true}});
       feed.addEventListener('focusin', function(e) {{
         if (!e.target.matches(':focus-visible')) return;
-        var r = e.target.getBoundingClientRect(); aim(r.left + r.width * .3, r.top + r.height / 2 - Math.max(0, feed.getBoundingClientRect().top));
+        var r = e.target.getBoundingClientRect(); aim(r.left + r.width * .3, r.top + r.height / 2);
       }});
     }}
   }}

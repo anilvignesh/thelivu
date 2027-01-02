@@ -65,7 +65,7 @@ def _papers():
 
 def _doors():
     return Art(400, 190, [(True, [("rect", i * 84, 0, 64, 12), ("rect", i * 84, 18, 64, 172)]) for i in range(5)],
-               "One door for each of the five warehouses whose licences were suspended.")
+               "One door for each of the five food licences that were suspended.")
 
 
 def _hearing():
@@ -89,11 +89,11 @@ ART = {
     398: people(30, 10, 10, tall=6, note="About a third of the names came off the draft roll, so 10 of these 30 people are unlit."),
     397: _lines(),
     561: lamps(52, 2, 13, tall=8, note="Each light is one of 52 water samples from private borewells in the ward. The 50 that are lit carried coliform bacteria.")._replace(never=True),
-    420: people(21, 1, 7, note="The empty place is for Gurubari Khara, who died eight months before the register says she was there. The others are not a count."),
+    420: people(21, 1, 7, note="The empty place is for Gurubari Khara, who died eight months before the register says she was there. The others are not a count.")._replace(never=True),
     411: _doors(),
-    408: _squares(1, 26, 7, "The lit square is the ₹5,680 crore the bank paid. The 25 empty ones are the ₹1.44 lakh crore claimed from it, which is not on its books.", wide=13),
+    408: _squares(1, 26, 7, "The lit square is the ₹5,680 crore the bank paid. The 25 empty ones are the ₹1.44 lakh crore claimed from it, which is not on its books.", wide=13)._replace(never=True),
     383: _papers(),
-    327: _squares(6, 100, 20, "Each square is 1% of the land. Six are set aside for an IT park. The rest sits idle.", tall=10),
+    327: _squares(6, 100, 20, "Each square is 1% of the land. Five are set aside for an IT park and one went to the Higher Education Department. The rest sits idle.", tall=10)._replace(never=True),
 }
 
 
