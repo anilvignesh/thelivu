@@ -1,7 +1,7 @@
 """The 1200x630 picture a shared link shows: marigold, wordmark, the story's own headline. Pillow only, like slides.py."""
 import io
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from publishing.slides import FONT_DIR, SERIF_BOLD, _font
 
@@ -28,10 +28,12 @@ def _face(text):
 
 
 def draw_wordmark(d, x, y, size, fill):
-    f = _font(WORDMARK, size)
-    box = d.textbbox((0, 0), "തെളിവ്", font=f)
-    d.text((x - box[0], y - box[1]), "തെളിവ്", font=f, fill=fill)
-    return x + box[2] - box[0]
+    """തെളിവ്. The live server's Pillow cannot reorder Malayalam, so the letters are given in the order they are drawn, with that
+    reordering turned off everywhere; otherwise the name comes out misspelled there and right on a laptop."""
+    f = ImageFont.truetype(str(WORDMARK), size, layout_engine=ImageFont.Layout.BASIC)
+    drawn = "\u0d46\u0d24\u0d33\u0d3f\u0d35\u0d4d"
+    box = d.textbbox((0, 0), drawn, font=f)
+    d.text((x - box[0], y - box[1]), drawn, font=f, fill=fill)
 
 
 def _wrap(words, space, width):
