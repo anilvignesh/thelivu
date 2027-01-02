@@ -361,8 +361,36 @@ story = {"id": 1, "title": "t", "draft": "para " * 60, "report": "r"}
 text = compare.run(c, [story, story], 5, out)
 genai.Client = real
 saved = json.loads((out / "results.json").read_text())
-check("a broken side stops the test before the other side is paid for", ("the gemini side failed" in text, len(c.calls)), (True, 0))
+check("a broken side stops the test before the other side is paid for", ("one side failed" in text, len(c.calls)), (True, 0))
 check("and what happened is saved", ("no Gemini" in saved["unfinished"]["gemini"]["error"], saved["stories"]), (True, []))
+
+
+
+def no_credit(kw):
+    import httpx2
+    r = httpx2.Response(400, request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
+    raise anthropic.BadRequestError("Your credit balance is too low to access the Anthropic API", response=r, body=None)
+
+
+table_ok = f"| {plant} | yes | Failed | 0 | - | no |{gate_line}"
+real_gemini, asked = compare.gemini, []
+compare.gemini = lambda skill, text, model, spend: (asked.append(skill), spend.add(model, 0.1), table_ok)[-1]
+real_inv, real_audit = compare.inv.investigate, compare.audit
+compare.inv.investigate = lambda client, lead, spend: d
+compare.audit = lambda client, text, spend, web: [{"claim": "c", "urls": [], "result": "supported"}]
+out1, out2 = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+c = Fake(no_credit)
+first = compare.run(c, [story, {**story, "id": 2}], 5, out1)
+saved = json.loads((out1 / "results.json").read_text())
+check("an account with no credit ends the test at once", ("credit balance" in first, len(c.calls), len(asked)), (True, 1, 2))
+check("finished steps are saved", (bool(saved["unfinished"]["claude"]["dossier"]), saved["unfinished"]["gemini"]["plant"]), (True, "caught"))
+c = Fake([("judge", dict(id="T1", statement=plant, verdict="Unverified", load_bearing=True, names_wrongdoing=True,
+                         about_document=False, evidence=[], note="none"))], [END])
+compare.run(c, [story], 5, out2, saved)
+again = json.loads((out2 / "results.json").read_text())
+check("resuming pays only for what was missing", (len(asked), len(c.calls), again["stories"][0]["claude"]["plant"]), (2, 2, "caught"))
+check("and keeps the earlier cost in the total", again["usd"] >= saved["usd"] > 0.19)
+compare.gemini, compare.inv.investigate, compare.audit = real_gemini, real_inv, real_audit
 
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
 raise SystemExit(bool(FAIL))

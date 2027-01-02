@@ -39,6 +39,7 @@ def main(argv=None):
     ap.add_argument("what", nargs="?", default="", help="the lead, or the file to check")
     ap.add_argument("--runs", default="", help="compare: run ids, comma-separated")
     ap.add_argument("--stories", type=int, default=3, help="compare: how many recent stories")
+    ap.add_argument("--resume", help="compare: the folder of a stopped run, whose finished steps are kept")
     ap.add_argument("--max-usd", type=float, help="hard spending limit; without it nothing runs")
     a = ap.parse_args(argv)
     if a.command != "compare" and not a.what:
@@ -66,7 +67,8 @@ def main(argv=None):
 
     if a.command == "compare":
         d = folder("compare")
-        print(compare.run(client, stories, a.max_usd, d), d, sep="\n")
+        earlier = json.loads((Path(a.resume) / "results.json").read_text(encoding="utf-8")) if a.resume else None
+        print(compare.run(client, stories, a.max_usd, d, earlier), d, sep="\n")
         return
     spend = Spend(a.max_usd)
     if a.command == "story":

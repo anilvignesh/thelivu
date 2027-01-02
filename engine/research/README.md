@@ -9,6 +9,7 @@ python -m engine.research story "the lead"                       # shows the lik
 python -m engine.research story "the lead" --max-usd 1.50        # runs, and cannot pass $1.50
 python -m engine.research check article.md --max-usd 0.60        # verifies a finished text
 python -m engine.research compare --runs 561,564 --max-usd 6     # Gemini against this, on past stories
+python -m engine.research compare --resume <folder> --runs 561,564 --max-usd 3   # finish a stopped comparison
 python -m engine.tests.run_research_cases                        # free, offline
 ```
 

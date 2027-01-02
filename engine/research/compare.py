@@ -27,7 +27,7 @@ ARMS = ("gemini", "claude")
 GEMINI_PRICE = {"neon": (3.0, 15.0), "hydrogen": (1.5, 7.5)}
 GEMINI_SEARCH = 0.014           # per search query once the 5,000 free ones a month are used
 LIKELY_PER_STORY, STAGE_LIMIT = 2.20, 0.90
-MAX_CLAIMS = 15
+MAX_CLAIMS = 10                 # audited per dossier, in the order the dossier gives them
 
 _LIST = """List the factual claims in this research dossier, with the web addresses it cites for each one.
 Copy each claim as written and each address exactly. Skip inferences, open questions and background
@@ -120,34 +120,57 @@ def _gate_line():
 
 
 def compare_story(client, story, spend, row):
+    """Fill `row`, one paid step at a time, skipping any step an earlier run already finished."""
     from shared.config import GEMINI_MODEL, GEMINI_PRO_MODEL
     lead, planted = story["title"], mc.plant(story["draft"])
     row.update(run=story["id"], title=lead)
-    texts = {}
-    for arm in ARMS:
-        a = row[arm] = {}
+
+    def step(a, fn):
         before, start = spend.usd, time.time()
         try:
-            if arm == "gemini":
-                texts[arm] = gemini("news-investigator", f"LEAD TO INVESTIGATE:\n\n{lead}", GEMINI_MODEL, spend)
-                check = gemini("source-verifier", f"EVIDENCE DOSSIER TO VERIFY:\n\n{planted}",
-                               GEMINI_PRO_MODEL, spend)
-            else:
-                d = inv.investigate(client, lead, Spend(STAGE_LIMIT, spend))
-                texts[arm] = inv.render(d)
-                a.update(searches=len(d.searches), rejected_by_code=d.rejected, research_stopped=d.stopped)
-                check = ver.render(ver.verify(client, Spend(STAGE_LIMIT, spend), text=planted))
+            return fn()
         except Stopped:
             raise
         except Exception as e:                              # noqa: BLE001
             # A fault in one side would repeat on every story while the other side kept costing money.
             a["error"] = f"{type(e).__name__}: {str(e)[:200]}"
-            raise Stopped(f"the {arm} side failed: {a['error']}") from e
-        a.update(usd=round(spend.usd - before, 3), seconds=round(time.time() - start),
-                 plant=plant_result(check), dossier=texts[arm], recheck=check)
+            raise Stopped(f"one side failed: {a['error']}") from e
+        finally:
+            a["usd"] = round(a.get("usd", 0) + spend.usd - before, 3)
+            a["seconds"] = round(a.get("seconds", 0) + time.time() - start)
+            if spend.blocked:
+                a["cut_off"] = spend.blocked
+
+    def claude_research(a):
+        d = inv.investigate(client, lead, Spend(STAGE_LIMIT, spend))
+        a.update(searches=len(d.searches), rejected_by_code=d.rejected, research_stopped=d.stopped)
+        return inv.render(d)
+
+    for arm in ARMS:
+        a = row.setdefault(arm, {})
+        a.pop("error", None)
+        a.pop("cut_off", None)
+        if not a.get("dossier"):
+            text = step(a, lambda: claude_research(a) if arm == "claude" else gemini(
+                "news-investigator", f"LEAD TO INVESTIGATE:\n\n{lead}", GEMINI_MODEL, spend))
+            _usable(spend)
+            a["dossier"] = text
+        if a.get("plant", "unfinished") == "unfinished":
+            a["recheck"] = step(a, lambda: ver.render(ver.verify(
+                client, Spend(STAGE_LIMIT, spend), text=planted)) if arm == "claude" else gemini(
+                "source-verifier", f"EVIDENCE DOSSIER TO VERIFY:\n\n{planted}", GEMINI_PRO_MODEL, spend))
+            a["plant"] = plant_result(a["recheck"])
+            _usable(spend)
     shared = Web(client, Store(), spend)                    # both dossiers are read through one store
-    for arm, text in texts.items():
-        row[arm]["audit"] = audit(client, text, spend, shared)
+    for arm in ARMS:
+        if "audit" not in row[arm]:
+            row[arm]["audit"] = audit(client, row[arm]["dossier"], spend, shared)
+
+
+def _usable(spend):
+    """An account that stopped working is not a result for either side."""
+    if spend.blocked:
+        raise Stopped(spend.blocked)
 
 
 def table(rows, spent, stopped=""):
@@ -176,23 +199,30 @@ def table(rows, spent, stopped=""):
     return "\n".join(out) + "\n"
 
 
-def run(client, stories, max_usd, out):
+def run(client, stories, max_usd, out, earlier=None):
+    """`earlier` is the results.json of a stopped run: its finished steps are kept, its cost is counted,
+    and `max_usd` limits only what is spent from here."""
     out.mkdir(parents=True, exist_ok=True)
-    spend, rows, unfinished, stopped = Spend(max_usd), [], {}, ""
+    earlier = earlier or {}
+    spend = Spend(max_usd + earlier.get("usd", 0))
+    spend.usd, spend.by = earlier.get("usd", 0), dict(earlier.get("by", {}))
+    rows, started, stopped = list(earlier.get("stories", [])), earlier.get("unfinished") or {}, ""
+    stories = sorted(stories, key=lambda s: s["id"] != started.get("run"))      # finish what was started
     for s in stories:
-        unfinished = {}
+        if any(r["run"] == s["id"] for r in rows):
+            continue
+        row = started if started.get("run") == s["id"] else {}
         try:
-            compare_story(client, s, spend, unfinished)
-            rows.append(unfinished)
-            unfinished = {}
+            compare_story(client, s, spend, row)
+            rows.append(row)
+            row = {}
         except Stopped as e:
             stopped = str(e)
+        (out / "results.json").write_text(json.dumps(
+            {"usd": round(spend.usd, 4), "by": spend.by, "stopped": stopped, "stories": rows, "unfinished": row},
+            ensure_ascii=False, indent=1), encoding="utf-8")
+        if stopped:
             break
-        finally:
-            (out / "results.json").write_text(json.dumps(
-                {"usd": round(spend.usd, 3), "by": spend.by, "stopped": stopped, "stories": rows,
-                 "unfinished": unfinished}, ensure_ascii=False, indent=1),
-                encoding="utf-8")
     text = table(rows, spend.usd, stopped)
     (out / "report.md").write_text(text, encoding="utf-8")
     return text

@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 import requests
 
 from engine.digger import fetch as digger_fetch
-from engine.research.agent import STR, arr, ask_json, obj
+from engine.research.agent import STR, arr, ask_json, create, obj
 from engine.research.evidence import Page
 
 log = logging.getLogger("research.web")
@@ -172,12 +172,11 @@ class Web:
 
     def _claude_search(self, query, days):
         q = f"{query} (past {days} days)" if days else query
-        r = self.client.messages.create(
-            model=READER, max_tokens=2_000, output_config={"effort": "low"},
+        r = create(
+            self.client, self.spend, model=READER, max_tokens=2_000, output_config={"effort": "low"},
             tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}],
             messages=[{"role": "user", "content": f"Search the web for exactly this, once, then reply only "
                        f"with 'done':\n{q}"}])
-        self.spend.tokens(READER, r.usage)
         rows = []
         for b in r.content:
             if b.type == "web_search_tool_result":
@@ -224,15 +223,14 @@ class Web:
         if self.client is None:
             return None
         try:
-            r = self.client.messages.create(
-                model=READER, max_tokens=1_000, output_config={"effort": "low"},
+            r = create(
+                self.client, self.spend, model=READER, max_tokens=1_000, output_config={"effort": "low"},
                 tools=[{"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": 1,
                         "max_content_tokens": 60_000}],
                 messages=[{"role": "user", "content": f"Fetch this page, then reply only with 'done': {url}"}])
         except Exception as e:                              # noqa: BLE001 - a fallback must not raise
             log.info("Claude fetch failed for %s: %s", url, e)
             return None
-        self.spend.tokens(READER, r.usage)
         for b in r.content:
             doc = getattr(getattr(b, "content", None), "content", None) if b.type == "web_fetch_tool_result" else None
             source = getattr(doc, "source", None)

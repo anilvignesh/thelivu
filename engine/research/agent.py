@@ -28,6 +28,7 @@ class Spend:
     def __init__(self, limit_usd, parent=None):
         self.limit, self.usd, self.by, self.parent = limit_usd, 0.0, {}, parent
         self.closing = False                                # true once it is time to wrap up
+        self.blocked = ""                                   # why the account cannot be used at all, or ''
         self._lock = threading.Lock()
 
     def add(self, label, usd):
@@ -48,7 +49,33 @@ class Spend:
             + size["cache_read_input_tokens"] * read + size["output_tokens"] * out) / 1e6)
 
     def room(self, worst):
-        return self.usd + worst <= self.limit and (not self.parent or self.parent.room(worst))
+        return not self.blocked and self.usd + worst <= self.limit and (not self.parent or self.parent.room(worst))
+
+
+    def block(self, reason):
+        self.blocked = reason
+        if self.parent:
+            self.parent.block(reason)
+
+    def stop_reason(self):
+        return self.blocked or f"spending limit: ${self.usd:.2f} of ${self.limit:.2f} used"
+
+
+def create(client, spend, **kw):
+    """One Claude call, paid for. Any API failure becomes Stopped; the SDK has already retried it.
+
+    No credit or a refused key also blocks the spend, so that nothing else is started on it.
+    """
+    try:
+        r = client.messages.create(**kw)
+    except anthropic.APIError as e:
+        reason = f"Claude API error: {type(e).__name__}: {str(e)[:200]}"
+        if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)) or \
+                "credit balance" in str(e).lower():
+            spend.block(reason)
+        raise Stopped(reason) from e
+    spend.tokens(kw["model"], r.usage)
+    return r
 
 
 def text_of(response):
@@ -71,14 +98,9 @@ def run(client, model, effort, system, user, tools, handlers, spend, *,
         # The most the next call can cost, if nothing is read from the cache.
         worst = (last_in * fresh * 1.25 + max_tokens * out) / 1e6
         if not spend.room(worst):
-            raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
-        try:
-            r = client.messages.create(
-                model=model, max_tokens=max_tokens, system=system, tools=tools, messages=messages,
-                cache_control={"type": "ephemeral"}, output_config={"effort": effort})
-        except anthropic.APIError as e:                     # keep what was found; the SDK already retried
-            raise Stopped(f"Claude API error: {type(e).__name__}: {str(e)[:200]}") from e
-        spend.tokens(model, r.usage)
+            raise Stopped(spend.stop_reason())
+        r = create(client, spend, model=model, max_tokens=max_tokens, system=system, tools=tools,
+                   messages=messages, cache_control={"type": "ephemeral"}, output_config={"effort": effort})
         last_in = sum(getattr(r.usage, k, 0) or 0 for k in (
             "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
         messages.append({"role": "assistant", "content": r.content})
@@ -126,11 +148,9 @@ def ask_json(client, model, prompt, schema, spend, *, effort="low", max_tokens=8
     """One question with a fixed answer shape. Returns None if no valid answer came back."""
     fresh, out, _ = PRICE[model]
     if not spend.room((len(prompt) / 2 * fresh + max_tokens * out) / 1e6):
-        raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
-    r = client.messages.create(
-        model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}],
-        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
-    spend.tokens(model, r.usage)
+        raise Stopped(spend.stop_reason())
+    r = create(client, spend, model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}],
+               output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
     if r.stop_reason != "end_turn":
         return None
     try:
