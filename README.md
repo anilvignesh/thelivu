@@ -150,6 +150,8 @@ run keeps no reel row, so the next poll rebuilds it once a provider recovers.
 
 ### The gates that replaced the human tap
 
+*(2026-10-23: a re-verification gate sits in front of all of these — nothing posts until a second agent re-checks it, and anything it cannot clear goes to Anil. See `docs/prepublish-gate.md`.)*
+
 Each of these exists because something bad shipped, and each **refuses** rather
 than warns:
 

@@ -254,6 +254,10 @@ def _get_gemini():
 _GEMINI_SKILLS = {
     "news-investigator",
     "source-verifier",
+    # Last check before posting (docs/prepublish-gate.md): grounded search, and on
+    # Gemini so the checker is a different model from the Claude that wrote and
+    # reviewed the piece.
+    "prepublish-verifier",
     "beat-monitor",
     "source-scout",
     "story-scout",
@@ -272,7 +276,7 @@ _GEMINI_SKILLS = {
 
 # Search-grounded skills that warrant the stronger (Pro) Gemini for sharper
 # adversarial reasoning. The trust gate is the most consequential decision.
-_GEMINI_PRO_SKILLS = {"source-verifier"}
+_GEMINI_PRO_SKILLS = {"source-verifier", "prepublish-verifier"}
 
 # The belief desks' trust gate, their writers and their reviewer stay on Claude —
 # same rule as the news desk: judgment, writing and gates never move to a cheaper

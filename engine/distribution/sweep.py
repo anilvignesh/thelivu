@@ -30,6 +30,17 @@ every run and still shows the ⚠️ LEGAL banner when `LEGAL-FLAG: YES` parses 
 that stays as a heads-up Anil reads after the fact, per his own framing. It is
 no longer a gate anything waits on.
 
+## Re-verification gate restored, 2026-10-23 (Anil, explicit) — supersedes the two points above
+
+"Journalism can't have lazy people ... Have an agent re-verify everything before
+posting; if it's unable to, send it to me." Nothing is autopublished or autoposted
+until `engine/distribution/reverify.py` clears it: a second agent re-checks every
+claim against live sources, and anything it cannot clear goes to Anil's Telegram
+with Approve / Kill / Hold. The named-person route to a human is back too (a
+default that can be switched off in reverify.py). Fails closed. Decision tree,
+defaults and scope: docs/prepublish-gate.md. The "post-hoc, delete after" model
+recorded below is no longer the policy.
+
 ## History below, kept for context — do not use it to re-derive today's gate
 
 The subsections below (fail-closed rule, first incident) describe the
@@ -75,6 +86,7 @@ import re
 from datetime import datetime, timezone
 
 from shared import content_safety
+from engine.distribution import reverify
 
 log = logging.getLogger("autopublish")
 
@@ -237,10 +249,29 @@ def _eligible_ranked(items, get_run_fn):
 # AUTOPOST_MIN_GAP_HOURS / _autopost_cooldown_active implementation.
 
 
+def _first_cleared(ranked, fresh_budget):
+    """Walk the ranked candidates and return ([first one that passes the
+    pre-publish re-verification] or [], deferred). A held/blocked candidate has
+    already been sent to Anil and is skipped for the next one; `deferred` is True
+    when we stopped because the per-tick budget of fresh re-verifications ran
+    out, so the caller must not mark the slot as spent."""
+    for run, item in ranked:
+        full = run
+        if reverify.needs_agent(full):
+            if fresh_budget <= 0:
+                return [], True
+            fresh_budget -= 1
+        if reverify.gate(full) in reverify.PASSING:
+            return [(run, item)], False
+    return [], False
+
+
 def _autopublish_pending_runs():
     from shared.db import get_runs_by_status, get_run
     from publishing.publish import publish_run
     from engine.agents.orchestrator import _parse_legal_flag
+
+    fresh_budget = MAX_FRESH_REVERIFY_PER_TICK
 
     # get_runs_by_status defaults to desk='news' — calling it bare here silently
     # excluded the belief desks (ek, gk) from autopublish entirely since the
@@ -253,6 +284,15 @@ def _autopublish_pending_runs():
             full = get_run(run_id) or run
             if not _autopublish_eligible(full):
                 continue  # needs the human tap — unchanged path (or is backlog)
+            # Pre-publish re-verification (docs/prepublish-gate.md, 2026-10-23).
+            # CLEAR publishes; HELD / BLOCKED have already been sent to Anil and
+            # wait for his tap (Approve records `human_approved`).
+            if reverify.needs_agent(full):
+                if fresh_budget <= 0:
+                    continue  # over this tick's budget — next tick
+                fresh_budget -= 1
+            if reverify.gate(full) not in reverify.PASSING:
+                continue
             try:
                 result = publish_run(run_id)
             except Exception as e:
@@ -295,6 +335,11 @@ def _autopublish_pending_runs():
 
 AUTOPOST_PAUSE_KEY = "autopost_paused"
 
+# Each fresh re-verification is a grounded Gemini Pro call over a whole article.
+# Bound them per tick so a backlog cannot turn one sweep into a long, expensive
+# one; whatever is left waits for the next tick (ticks are every 2 minutes).
+MAX_FRESH_REVERIFY_PER_TICK = 2
+
 
 def _autopost_ready_slot():
     """Fixed-schedule poster for BOTH reels and carousels (2026-08-30) — see
@@ -330,7 +375,11 @@ def _autopost_ready_slot():
     # (get_runs_by_status + a per-row lookup) — the latter is an N+1 that took
     # 40s+ scanning 100 runs over Railway's Postgres link. See db.py's
     # get_ready_reels() docstring.
+    fresh_budget = MAX_FRESH_REVERIFY_PER_TICK
     reel_candidates = _eligible_ranked(get_ready_reels(), get_run)
+    reel_candidates, deferred = _first_cleared(reel_candidates, fresh_budget)
+    if deferred and not reel_candidates:
+        return  # a candidate is still waiting for its re-verification — do not burn the slot
     if reel_candidates:
         run, reel = reel_candidates[0]
         try:
@@ -349,6 +398,9 @@ def _autopost_ready_slot():
         return
 
     carousel_candidates = _eligible_ranked(get_pending_carousels(), get_run)
+    carousel_candidates, deferred = _first_cleared(carousel_candidates, fresh_budget)
+    if deferred and not carousel_candidates:
+        return
     if carousel_candidates:
         run, carousel = carousel_candidates[0]
         try:

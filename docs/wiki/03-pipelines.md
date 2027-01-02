@@ -11,7 +11,7 @@ feeds + tips + channels -> lead_queue -> newsworthiness gate -> investigate -> v
 - **Leads**: 52 sources in `engine/sources.yaml`: 16 active, 34 candidates nobody has reviewed, 2 inactive (The Hindu National and Kerala, India Today, Business Standard, Medianama, TNM, Alt News, The Ken, OCCRP and others), polled by the news cycle into `lead_queue` / `seen_items`.
 - **The spine** is one skill per stage (`engine/skills/<stage>/SKILL.md`), run through `skill_runner.py`. The verifier is the trust gate; a KILL or HOLD stops the story.
 - **Outcomes** (last 30 days, verified): 47 published, 11 sent on to reels, 9 held, 2 killed. About 2 to 9 stories published per day.
-- **Publish sweep** (`engine/distribution/sweep.py`): autopublishes what clears review, no human tap, including named-person stories (Anil's explicit decision, 2026-08-29). The guard is code.
+- **Publish sweep** (`engine/distribution/sweep.py`): autopublishes only what a second agent has re-verified against live sources (`engine/distribution/reverify.py`, 2026-10-23); anything it cannot clear, and any named-person allegation, goes to Anil's Telegram. Fails closed. This reverses the 2026-08-29 "no human tap" decision. See `docs/prepublish-gate.md`.
 - **Learning**: decayed, smoothed priors on source and theme (`engine/agents/learning.py`) and on posting time (`timing.py`). Advisory only; they never touch verification.
 
 ## B. Public-records desk (the digger)
