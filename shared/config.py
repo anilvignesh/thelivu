@@ -75,8 +75,9 @@ TELEGRAM_DRAFT_CHAT_ID = os.environ.get("TELEGRAM_DRAFT_CHAT_ID", "")
 # The public channel (@thelivu or numeric ID)
 TELEGRAM_CHANNEL_ID = os.environ.get("TELEGRAM_CHANNEL_ID", "")
 # Contact handle that fills the "[contact]" placeholder in the published footer
-# (corrections / grievances). Override via env; defaults to the owner's handle.
-CONTACT_HANDLE = os.environ.get("CONTACT_HANDLE", "@Blazedddddd")
+# (corrections / grievances). Written as an address, not "@thelivu.reports": Telegram would link that to @thelivu.
+# The variable is not the old CONTACT_HANDLE, which may still hold a personal handle on the server.
+CONTACT_HANDLE = os.environ.get("CORRECTIONS_CONTACT") or "instagram.com/thelivu.reports"
 # Public join link for the channel (https://t.me/<handle>), shown as a permanent
 # button at the top of the bio page. Blank until the channel has a public
 # @username — the numeric TELEGRAM_CHANNEL_ID is not a linkable URL.
@@ -129,6 +130,11 @@ GEMINI_MODEL    = os.environ.get("THELIVU_GEMINI_MODEL", "gemini-4-hydrogen")
 # Stronger Gemini for the highest-stakes search-grounded stage (the trust gate).
 # Gemini 4 Neon (2026-12-08, GA 2026-11-18): $3/$15 vs 2.5 Pro's $1.25/$10. Only the trust-gate skills use it.
 GEMINI_PRO_MODEL = os.environ.get("GEMINI_PRO_MODEL", "gemini-4-neon")
+# When Gemini's quota, billing or key fails, the search skills run on CLAUDE_MODEL with
+# Claude's own web search instead of stopping the engine. Set to 0 to pause as before.
+GEMINI_BACKUP = os.environ.get("THELIVU_GEMINI_BACKUP", "1").strip() != "0"
+# Most searches one backup call may make ($10 per 1,000, on top of tokens).
+BACKUP_MAX_SEARCHES = int(os.environ.get("THELIVU_BACKUP_MAX_SEARCHES", "8"))
 
 # --- Paths ---
 REPO_ROOT = Path(__file__).parent.parent

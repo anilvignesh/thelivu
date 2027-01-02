@@ -400,19 +400,18 @@ def run_scout_cycle(notify=True, do_sweep=False):
         body = "\n".join(lines)
         log.warning("scout: %d source(s) need review\n%s",
                     len(lines), body)
-        try:
-            db.record_event("scout", f"{len(lines)} source(s) need review",
-                            body=body, level="warn")
-        except Exception as e:                                  # noqa: BLE001
-            log.warning("could not record scout event: %s", e)
+        # One row, read by the daily summary and the command center. It used to send the
+        # same list to Telegram every day for as long as a source stayed broken.
         if notify:
+            from shared.notify import note
+            note(f"{len(lines)} source(s) need review\n{body}\n\n"
+                 "Nothing was deactivated — that is your call.", level="warn")
+        else:
             try:
-                from shared import notify as notifier
-                notifier.send(
-                    f"🔎 Scout: {len(lines)} source(s) need review\n\n{body}\n\n"
-                    "Nothing was deactivated — that is your call.")
+                db.record_event("scout", f"{len(lines)} source(s) need review",
+                                body=body, level="warn")
             except Exception as e:                              # noqa: BLE001
-                log.warning("could not notify: %s", e)
+                log.warning("could not record scout event: %s", e)
     else:
         log.info("scout: %d sources checked, all reading",
                  summary["checked"])

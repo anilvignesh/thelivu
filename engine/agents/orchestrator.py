@@ -24,6 +24,7 @@ import requests
 import yaml
 
 import time
+from contextlib import contextmanager
 
 from shared.config import (
     SOURCES_YAML,
@@ -41,14 +42,11 @@ from shared.db import (
     save_run,
     update_run,
     update_run_legal_flag,
-    get_cost_report_data,
-    get_daily_costs,
     get_approved_sources,
     get_source_reliability,
     get_published_stories,
     get_all_runs_summary,
     save_proposal,
-    set_proposal_msg_id,
     pop_next_topic,
     finish_topic,
     requeue_topic,
@@ -389,40 +387,6 @@ def _tg_file_url(file_id):
     return f"https://api.telegram.org/file/bot{TELEGRAM_BOT_TOKEN}/{file_path}"
 
 
-def _tg_post_media_group(chat_id, photo_paths, caption, reply_markup):
-    """Send up to 10 local images as one Telegram album (sendMediaGroup), then
-    a separate follow-up text message carrying the Approve/Kill buttons —
-    Telegram's API doesn't allow reply_markup on sendMediaGroup itself.
-    Returns the button message's id (that's the one the callback handler
-    needs to clear after a tap)."""
-    photo_paths = photo_paths[:10]
-    files = {}
-    media = []
-    opened = []
-    try:
-        for i, path in enumerate(photo_paths):
-            f = open(path, "rb")
-            opened.append(f)
-            key = f"photo{i}"
-            files[key] = f
-            media.append({"type": "photo", "media": f"attach://{key}"})
-        r = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMediaGroup",
-            data={"chat_id": str(chat_id), "media": json.dumps(media)},
-            files=files,
-            timeout=60,
-        )
-        r.raise_for_status()
-    except Exception as e:
-        log.error("Telegram media group send failed: %s", e)
-        return None
-    finally:
-        for f in opened:
-            f.close()
-
-    return _tg_post(chat_id, caption, reply_markup=reply_markup)
-
-
 def _tg_send_long(chat_id, text):
     """Send arbitrarily long text as multiple messages. Returns first msg_id."""
     first_id = None
@@ -434,8 +398,12 @@ def _tg_send_long(chat_id, text):
     return first_id
 
 
-def _notify(text):
-    """Send a short status notification to Anil's draft chat, AND record it.
+def _notify(text, now=False):
+    """Record a short status notification; send it at once only if `now`.
+
+    Everything else waits for the daily summary (shared/daily_summary.py). Pass
+    `now=True` only when the owner has to do something, or is the only check on
+    something already public.
 
     The 2026-08-05 change put the capture inside `_notify_card` so every card
     would be recorded by construction — and it was, for all nineteen card sites.
@@ -452,14 +420,22 @@ def _notify(text):
     """
     first, _, rest = (text or "").strip().partition("\n")
     try:
-        from shared.db import record_event
-        record_event(kind=_event_kind(first), title=first[:200], body=rest.strip())
+        from shared.db import SUMMARY_MARK, mark_event_delivery, record_event
+        event_id = record_event(kind=_event_kind(first), title=first[:200], body=rest.strip(),
+                                level=_EVENT_LEVEL.get(first.split(" ")[0], "info"))
+        if not now:
+            mark_event_delivery(event_id, error=SUMMARY_MARK)
+            return
     except Exception:
         # Never let the record stop the notice. The reverse direction — a
         # Telegram failure destroying the record — is the bug being fixed here,
         # and it cannot happen because the write already went in above.
         log.exception("Failed to record engine notification: %s", first[:80])
-    _tg_send_long(TELEGRAM_DRAFT_CHAT_ID, text)
+        event_id = None
+    msg_id = _tg_send_long(TELEGRAM_DRAFT_CHAT_ID, text)
+    if event_id:            # one Telegram refused is picked up by the daily summary
+        mark_event_delivery(event_id, message_id=msg_id, error=None if msg_id else (
+            getattr(_tg_post, "last_error", None) or "send returned no message id"))
 
 
 # ── Owner-facing cards — clean HTML, long reports offloaded to Telegraph ────────
@@ -522,7 +498,7 @@ def _reason_from_report(report):
 
 
 _EVENT_LEVEL = {"⚠️": "warn", "🚫": "warn", "🗑": "warn", "❌": "error",
-                "🛑": "error", "⛔": "error", "🅿️": "warn"}
+                "🛑": "error", "⛔": "error", "🅿️": "warn", "⏸️": "warn"}
 
 
 def _event_kind(title):
@@ -531,9 +507,29 @@ def _event_kind(title):
     return (t[:60] or "note")
 
 
+# Topics the owner sent in, as opposed to ones the engine gave itself.
+OWNER_SOURCES = ("owner", "owner-telegram", "owner-addfeed", "dashboard", "story-scout-manual", "dig")
+_answering = False
+
+
+@contextmanager
+def answering_owner(asked):
+    """While this holds, cards are sent at once: the owner asked for this work and is
+    waiting to hear how it ended, good or bad."""
+    global _answering
+    before, _answering = _answering, bool(asked)
+    try:
+        yield
+    finally:
+        _answering = before
+
+
 def _notify_card(emoji, title, body="", report_title=None, report_md=None,
-                 reply_markup=None, run_id=None):
-    """Build and send a clean HTML card to the owner, AND record it.
+                 reply_markup=None, run_id=None, now=None):
+    """Record a card for the owner, and send it at once if it needs them.
+
+    A card with buttons is a decision, so it is sent. One without is information
+    and waits for the daily summary, unless it answers the owner or `now` says otherwise.
 
     Every informational card the engine emits comes through here, so this is the
     one place that has to persist for the dashboard to be complete. Recording
@@ -548,6 +544,12 @@ def _notify_card(emoji, title, body="", report_title=None, report_md=None,
                                 level=_EVENT_LEVEL.get(emoji, "info"))
     except Exception:
         log.exception("Failed to record engine event: %s", title)
+    if now is None:
+        now = bool(reply_markup) or _answering
+    if not now and event_id:
+        from shared.db import SUMMARY_MARK, mark_event_delivery
+        mark_event_delivery(event_id, error=SUMMARY_MARK)
+        return None
     parts = [f"{emoji} <b>{_esc(title)}</b>"]
     if body:
         parts += ["", body]
@@ -617,19 +619,16 @@ def _send_via_telegram(run_id, draft_text, verification_report, review_text, blo
     from publishing.parser import extract_headline
     title = extract_headline(draft_text)[:120] or f"Run #{run_id}"
 
+    # Neither kind needs a message of its own: a cleared story publishes itself on the next
+    # sweep, and one on hold waits in /inbox. A legal flag is announced when it publishes.
+    parts = [f"<b>{_esc(title)}</b>"]
     if blockers:
-        parts = [f"⏸ <b>Story on hold, not published — run #{run_id}</b>", "", f"<b>{_esc(title)}</b>",
-                 "", f"Why: {_esc('; '.join(blockers))}.",
-                 "It stays on hold unless you approve it or ask for a recheck."]
-    else:
-        parts = [f"📰 <b>New story ready — run #{run_id}</b>", "", f"<b>{_esc(title)}</b>"]
+        parts += ["", f"Why: {_esc('; '.join(blockers))}.",
+                  "It stays on hold unless you approve it or ask for a recheck."]
     if legal_flag:
-        parts += ["", "⚠️ <b>LEGAL REVIEW REQUIRED before approving.</b>",
-                  f"Reason: {_esc(legal_reason)}",
-                  "Do NOT approve until a legal read has been done."]
+        parts += ["", f"⚠️ Legal flag: {_esc(legal_reason)}"]
 
-    # Charter §5 furniture check — warn the human if the mandatory confidence label
-    # or sources block is missing, so it's caught before it reaches readers.
+    # Charter §5 furniture check: the confidence label and sources block are mandatory.
     _d = draft_text or ""
     missing = []
     if not re.search(r"Confidence\s*[:—-]", _d, re.IGNORECASE):
@@ -637,34 +636,14 @@ def _send_via_telegram(run_id, draft_text, verification_report, review_text, blo
     if not re.search(r"^\s*\*?\s*Sources?\s*:", _d, re.IGNORECASE | re.MULTILINE):
         missing.append("sources block")
     if missing:
-        parts += ["", f"⚠️ <b>Missing required furniture:</b> {_esc(', '.join(missing))} "
-                      "(charter §5). Add it before approving."]
+        parts += ["", f"⚠️ Missing (charter §5): {_esc(', '.join(missing))}"]
 
-    # Offer the draft as a clean Telegraph read; fall back to raw chunks if it fails.
-    preview_ok = False
-    try:
-        from publishing.telegram import report_to_telegraph
-        import html as _html
-        url = report_to_telegraph(title, draft_text)
-        parts += ["", f'▸ <a href="{_html.escape(url, quote=True)}">Read the draft</a>, then tap to decide.']
-        preview_ok = True
-    except Exception as e:
-        log.warning("Draft preview to Telegraph failed (%s) — sending raw", e)
-        parts += ["", "Read the draft below, then tap to decide."]
-
-    summary = "\n".join(parts)
-    keyboard = {
-        "inline_keyboard": [[
-            {"text": "✓ Approve", "callback_data": f"approve_{run_id}"},
-            {"text": "✗ Kill",    "callback_data": f"kill_{run_id}"},
-            {"text": "⏸ Hold",   "callback_data": f"hold_{run_id}"},
-        ]]
-    }
-    msg_id = _tg_post(TELEGRAM_DRAFT_CHAT_ID, summary[:_TG_LIMIT], reply_markup=keyboard,
-                      parse_mode="HTML")
-    update_run(run_id, tg_msg_id=msg_id)
-    if not preview_ok:
-        _tg_send_long(TELEGRAM_DRAFT_CHAT_ID, draft_text)
+    _notify_card("📰", f"Story on hold — run #{run_id}" if blockers else f"New story ready — run #{run_id}",
+                 body="\n".join(parts), report_title=title, report_md=draft_text, run_id=run_id,
+                 reply_markup={"inline_keyboard": [[
+                     {"text": "✓ Approve", "callback_data": f"approve_{run_id}"},
+                     {"text": "✗ Kill", "callback_data": f"kill_{run_id}"}]]}
+                 if blockers and _answering else None)
 
 
 def _save_to_file(run_id, draft_text, verification_report, review_text):
@@ -1012,7 +991,7 @@ def _pause_run(run_id, label, err):
               f"The run paused and the work went back in the queue — nothing was lost.\n\n"
               f"{_esc(advice)}\n\n"
               f"<i>{_esc(str(err)[:200])}</i>"),
-        run_id=run_id,
+        run_id=run_id, now=False,          # an outage pauses the same item again on every retry
     )
     log.warning("Paused run #%s — %s %s (%s): %s", run_id, provider, cause, label, err)
 
@@ -1271,6 +1250,12 @@ def _with_brief(brief, input_text):
 # ---------------------------------------------------------------------------
 
 def _run_topic_intake(pending):
+    """One submitted topic, start to finish. The owner hears the result only if they sent it."""
+    with answering_owner(pending.get("source", "owner") in OWNER_SOURCES):
+        _intake_topic(pending)
+
+
+def _intake_topic(pending):
     """Run the full pipeline on an owner-submitted topic via topic-intake.
 
     Hardened: topic-intake must return a structured Decision; only the extracted
@@ -1897,19 +1882,15 @@ def run_dig_advance(dig_id):
     update_dig(dig_id, **patch)
 
     # Notify the owner with the step result + one-tap actions.
-    report_link = _report_link(f"Dig #{dig_id} — {dig['title'][:60]}", result)
     status_emoji = {"scoping": "🔦", "records-pending": "📂", "verifying": "🔬",
                     "ready-to-write": "✅", "parked": "🅿️", "killed": "❌"}.get(new_status, "🕳️")
-    buttons = [[{"text": "⏭️ Advance again", "callback_data": f"digadv_{dig_id}"}]]
-    if new_status == "ready-to-write":
-        buttons = [[{"text": "📝 Promote to draft", "callback_data": f"digpromote_{dig_id}"}]]
-    _tg_post(
-        TELEGRAM_DRAFT_CHAT_ID,
-        f"{status_emoji} <b>Dig #{dig_id} advanced</b> — now <b>{_esc(new_status)}</b>\n"
-        f"<i>{_esc(dig['title'][:100])}</i>\n\n{report_link}"[:_TG_LIMIT],
-        reply_markup={"inline_keyboard": buttons},
-        parse_mode="HTML",
-    )
+    # Only a dig that is ready to write is a decision; the steps on the way there are not.
+    _notify_card(status_emoji, f"Dig #{dig_id} advanced — now {new_status}",
+                 body=f"<i>{_esc(dig['title'][:100])}</i>",
+                 report_title=f"Dig #{dig_id} — {dig['title'][:60]}", report_md=result,
+                 reply_markup={"inline_keyboard": [[
+                     {"text": "📝 Promote to draft", "callback_data": f"digpromote_{dig_id}"}]]}
+                 if new_status == "ready-to-write" else None)
     log.info("Dig #%s advanced → %s", dig_id, new_status)
     return new_status
 
@@ -1937,13 +1918,6 @@ def promote_dig(dig_id):
                            "Draft will arrive at the human gate.", kind="promoted")
     update_dig(dig_id, status="ready-to-write", next_action_at=None)
     log.info("Dig #%s promoted to pipeline", dig_id)
-    _tg_post(
-        TELEGRAM_DRAFT_CHAT_ID,
-        f"📝 <b>Dig #{dig_id} promoted to the pipeline.</b>\n"
-        f"<i>{_esc(dig['title'][:100])}</i>\n\nThe agent will investigate + write it, "
-        "then send the draft here for your approve/kill.",
-        parse_mode="HTML",
-    )
     return True
 
 
@@ -2220,10 +2194,9 @@ def run_source_scout():
         _notify("Source scout ran — no sources meet the bar this week.")
         return
 
-    _notify(f"Source scout found {len(proposals)} candidate(s). Review below:")
-
+    new = []
     for p in proposals:
-        proposal_id = save_proposal(
+        saved = save_proposal(
             name=p.get("name", "Unknown"),
             platform=p.get("platform", "web"),
             handle=p.get("handle", ""),
@@ -2233,29 +2206,12 @@ def run_source_scout():
             tier=p.get("tier", 3),
             notes=p.get("notes", ""),
         )
-        tier_icon = {1: "🟢", 2: "🟡", 3: "🟠"}.get(p.get("tier", 3), "⚪")
-        notes_text = _esc(p.get("notes", "")[:300])
-        text = (
-            f"📡 <b>New source proposal #{proposal_id}</b>\n\n"
-            f"<b>{_esc(p.get('name', 'Unknown'))}</b>\n"
-            f"{tier_icon} Tier {p.get('tier', '?')} · {_esc(p.get('platform', ''))} · {_esc(p.get('role', ''))}\n"
-            f"Handle: <code>{_esc(p.get('handle', '') or '—')}</code>\n"
-            f"Lean: {_esc(p.get('lean', '') or '—')}\n\n"
-            + (f"{notes_text}" if notes_text else "")
-        )
-        keyboard = {
-            "inline_keyboard": [[
-                {"text": "✓ Add to sources",  "callback_data": f"addsrc_{proposal_id}"},
-                {"text": "✗ Skip",            "callback_data": f"skipsrc_{proposal_id}"},
-            ]]
-        }
-        msg_id = _tg_post(TELEGRAM_DRAFT_CHAT_ID, text[:_TG_LIMIT], reply_markup=keyboard,
-                          parse_mode="HTML")
-        if msg_id:
-            set_proposal_msg_id(proposal_id, msg_id)
-
+        if saved:
+            new.append(p.get("name", "Unknown"))
     kv_set("last_scout_at", datetime.now(timezone.utc).isoformat())
-    log.info("Source scout complete. %d proposal(s) sent.", len(proposals))
+    _notify(f"📡 Source scout suggested {len(new)} new source(s), {len(proposals) - len(new)} seen before\n"
+            + "\n".join(new))
+    log.info("Source scout complete. %d new of %d proposal(s).", len(new), len(proposals))
 
 
 # ---------------------------------------------------------------------------
@@ -2501,89 +2457,6 @@ def run_meta_synthesis():
 
 
 # ---------------------------------------------------------------------------
-# Daily cost report (sent at 8pm IST / 14:30 UTC)
-# ---------------------------------------------------------------------------
-
-# Rates live in shared/costs.py — one table for the report, the dashboard and
-# the command center. (This copy had gemini-pro output at $5 instead of $10 and
-# billed free NVIDIA Gemma calls at Claude rates.)
-from shared.costs import cost_usd as _calc_cost, USD_TO_INR as _USD_TO_INR
-
-
-def send_cost_report():
-    from datetime import date
-    data = get_cost_report_data()
-    rows = data["by_model"]
-    runs_today = data["runs_today"]
-    today = date.today().isoformat()
-
-    # Sum costs per-model so Flash vs Pro are priced correctly
-    today_usd = month_usd = total_usd = 0.0
-    claude_in = claude_out = 0
-    gemini_in = gemini_out = 0
-    model_lines = []
-    for row in rows:
-        model = row["model"] or "unknown"
-        ti = row["today_in"] or 0;  to = row["today_out"] or 0
-        mi = row["month_in"] or 0;  mo = row["month_out"] or 0
-        ai = row["total_in"] or 0;  ao = row["total_out"] or 0
-        today_usd += _calc_cost(model, ti, to)
-        month_usd += _calc_cost(model, mi, mo)
-        total_usd += _calc_cost(model, ai, ao)
-        if "gemini" in model.lower():
-            gemini_in += ti; gemini_out += to
-        else:
-            claude_in += ti; claude_out += to
-        day_cost = _calc_cost(model, ti, to)
-        if day_cost > 0 or ti > 0:
-            model_lines.append(f"  {model}: {ti:,}→{to:,} tok = ${day_cost:.4f}")
-
-    inr = lambda usd: usd * _USD_TO_INR
-    total_in_today = claude_in + gemini_in + claude_out + gemini_out
-
-    notes = "All normal."
-    if runs_today and total_in_today and total_in_today / runs_today > 50_000:
-        notes = "⚠️ High token use per run today — check for a runaway investigation."
-    elif today_usd == 0:
-        notes = "No runs today — zero spend."
-
-    # 7-day spend trend — aggregate per day across all models
-    try:
-        daily_rows = get_daily_costs(days=7)
-        by_day = {}
-        for r in daily_rows:
-            d = str(r["day"])
-            by_day[d] = by_day.get(d, 0.0) + _calc_cost(
-                r["model"] or "unknown", r["in_tok"] or 0, r["out_tok"] or 0)
-        if by_day:
-            trend_lines = [f"  {d}: ₹{v*_USD_TO_INR:.0f}" for d, v in sorted(by_day.items())]
-            trend_section = "7-day spend:\n" + "\n".join(trend_lines)
-        else:
-            trend_section = ""
-    except Exception as e:
-        log.warning("7-day trend failed: %s", e)
-        trend_section = ""
-
-    breakdown = "\n".join(model_lines) if model_lines else "  (no usage today)"
-    parts = [
-        f"Thelivu Cost Report — {today}",
-        "",
-        f"Today:      ₹{inr(today_usd):.2f} (~${today_usd:.4f})",
-        f"This month: ₹{inr(month_usd):.2f} (~${month_usd:.4f})",
-        f"All time:   ₹{inr(total_usd):.2f} (~${total_usd:.4f})",
-        "",
-        f"Today by model:\n{breakdown}",
-        "",
-        f"Pipeline runs today: {runs_today}",
-        f"Notes: {notes}",
-    ]
-    if trend_section:
-        parts += ["", trend_section]
-    _notify("\n".join(parts))
-    log.info("Cost report sent.")
-
-
-# ---------------------------------------------------------------------------
 # Re-check held stories — owner-triggered (/recheck), fresh re-investigation
 # ---------------------------------------------------------------------------
 
@@ -2643,8 +2516,12 @@ def recheck_run(run_id, note=""):
 
     def _on_pause(e):
         # Provider down — leave it held so it can be re-checked again later.
-        update_run(run_id, status="held")
+        # After _pause_run, which marks the run dropped for callers that queue the work again.
         _pause_run(run_id, throughline[:120], e)
+        update_run(run_id, status="held")
+        if _answering:
+            _notify(f"⏸ Re-check of run #{run_id} did not finish: {_provider_from_err(e)} is "
+                    f"{_pause_cause(e)[0]}. The story is back in /inbox.", now=True)
 
     update_run(run_id, status="investigating")
     result = _run_spine(
@@ -2670,14 +2547,19 @@ def process_recheck_requests():
     for run in pending:
         note_key = f"recheck_note_{run['id']}"
         note = kv_get(note_key) or ""
+        asked_key = f"recheck_asked_{run['id']}"        # set by a tap, not by the 3-day auto-recheck
+        asked = kv_get(asked_key)
         try:
-            recheck_run(run["id"], note=note)
+            with answering_owner(asked):
+                recheck_run(run["id"], note=note)
         except Exception as e:
             log.error("recheck_run #%s failed: %s", run["id"], e, exc_info=True)
             update_run(run["id"], status="held")  # leave it holdable
         finally:
             if note:
                 kv_set(note_key, "")  # consume the direction once used
+            if asked:
+                kv_set(asked_key, "")
 
 
 # Evergreen hashtags on every post — brand/category only, deliberately NOT
@@ -2832,14 +2714,6 @@ def process_queued_carousels():
             update_carousel_run(carousel_id, caption=caption, status="pending_review",
                                 dark=dark, stamp=stamp, view_label=view_label)
 
-            keyboard = {"inline_keyboard": [[
-                {"text": "✓ Post carousel to Instagram", "callback_data": f"carouselapprove_{carousel_id}"},
-                {"text": "✗ Kill",                        "callback_data": f"carouselkill_{carousel_id}"},
-            ]]}
-            album_caption = f"🖼 {n}-slide carousel for run #{carousel['run_id']} — approve to post to Instagram."
-            msg_id = _tg_post_media_group(
-                TELEGRAM_DRAFT_CHAT_ID, [p for p, _ in image_urls], album_caption, keyboard)
-            update_carousel_run(carousel_id, tg_msg_id=msg_id)
             log.info("Carousel #%s ready for review (run #%s, %d slides)", carousel_id, carousel["run_id"], n)
         except Exception as e:
             log.error("Carousel composition failed for #%s: %s", carousel_id, e, exc_info=True)
@@ -2870,14 +2744,3 @@ def cleanup_finished_carousels():
         mark_carousel_cleaned(carousel_id)
         if removed:
             log.info("Cleaned up %d slide file(s) for carousel #%s (status=%s)", removed, carousel_id, carousel["status"])
-
-
-def _cost_report_due(now_utc):
-    """Return True if it's time to send the daily cost report.
-    Time is read from kv_store key 'cost_report_utc' (format HH:MM, default 14:30)."""
-    raw = kv_get("cost_report_utc") or "14:30"
-    try:
-        h, m = (int(x) for x in raw.split(":"))
-    except Exception:
-        h, m = 14, 30
-    return now_utc.hour == h and now_utc.minute >= m

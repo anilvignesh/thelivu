@@ -52,7 +52,7 @@ MAX_SPOOL_BYTES = 64 * 1024 * 1024
 # that already happened once, on 2026-09-10, via a docker pull.
 MAX_SPOOL_BYTES_TOTAL = 4 * 1024 * 1024 * 1024
 
-USER_AGENT = "ThelivuArchive/1.0 (+https://thelivu.in)"
+USER_AGENT = "ThelivuArchive/1.0 (+https://thelivu.up.railway.app)"
 
 _EXTENSIONS = {
     "application/pdf": ".pdf",

@@ -2,7 +2,7 @@
 
     python -m publishing.animate.tests.run_reel_gate_cases
 
-No network, no keys, no database. Needs ffmpeg. The fact-check cases replay a checker's reply, so they prove what the code does with a
+No outside network, no keys, no database. Needs ffmpeg. The fact-check cases replay a checker's reply, so they prove what the code does with a
 verdict (and with a dishonest one); they do not measure how well Gemini judges. The sound cases run on short clips made here.
 """
 import copy
@@ -94,6 +94,40 @@ def no_key_case():
     shared.config.GEMINI_API_KEY = old
 
 
+def real_client_case():
+    """The real google-genai client against a stand-in server on this machine: the request has to leave, and its answer has to come back."""
+    import os
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import shared.config
+    import shared.db
+    answer = json.dumps({"results": honest(STORY)})
+
+    class Gemini(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = json.dumps({"candidates": [{"content": {"role": "model", "parts": [{"text": answer}]}, "finishReason": "STOP"}],
+                               "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Gemini)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = {"GOOGLE_GEMINI_BASE_URL": f"http://127.0.0.1:{server.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+    saved, key, usage = {k: os.environ.get(k) for k in env}, shared.config.GEMINI_API_KEY, shared.db.record_usage
+    os.environ.update(env); shared.config.GEMINI_API_KEY = "test"; shared.db.record_usage = lambda **k: None
+    try:
+        s = copy.deepcopy(STORY)
+        check("the real Gemini client sends the check and the script passes", fc.gate(s, ROWS, known=KNOWN) == [] and fc.hold_reason(s) is None, s.get("fact_check"))
+    finally:
+        server.shutdown(); shared.config.GEMINI_API_KEY = key; shared.db.record_usage = usage
+        for k, v in saved.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+
 # ---- sound and pacing
 SR = 8000
 LINES = [("a", 0.6, 9.6), ("b", 10.4, 19.4), ("c", 20.2, 31.0)]
@@ -174,6 +208,7 @@ def worker_cases(root):
 
 def main():
     no_key_case()                    # first: it needs the real _ask_gemini, which fact_cases replaces
+    real_client_case()               # likewise
     fact_cases()
     root = Path(tempfile.mkdtemp())
     try:

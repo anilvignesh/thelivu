@@ -202,8 +202,7 @@ def case_pipeline():
         conn.close()
     cid = sdb.queue_carousel_run(run_id, article_url="https://example.invalid/a/x")
 
-    # The two things this suite refuses to do for real: spend a model call, and
-    # talk to Telegram. Everything between them is the shipping code.
+    # The one thing this suite refuses to do for real is spend a model call.
     seen = {}
 
     def fake_skill(skill, text, **kw):
@@ -211,14 +210,11 @@ def case_pipeline():
         return COMPOSED
 
     orig_skill = orchestrator.run_structured_skill
-    orig_tg = orchestrator._tg_post_media_group
     orchestrator.run_structured_skill = fake_skill
-    orchestrator._tg_post_media_group = lambda *a, **k: 1
     try:
         orchestrator.process_queued_carousels()
     finally:
         orchestrator.run_structured_skill = orig_skill
-        orchestrator._tg_post_media_group = orig_tg
 
     check("the belief composer ran, not the news one",
           seen.get("skill") == "ek:carousel-composer", f"ran {seen.get('skill')!r}")

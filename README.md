@@ -117,9 +117,9 @@ Two providers. **Gemini** for anything that must touch the live web; **Claude** 
 
 **Why two, not five.** Earlier versions routed cheap tiers (Groq/Llama, DeepSeek, Mistral) onto parse-critical and fact-judging stages. Weak models there produced malformed output and stale "facts" from training memory. Consolidating to two strong providers — and deleting most of the multi-provider quota machinery — bought reliability and far less to maintain; at ~1 story/day the cost delta is negligible. The verifier, the single most consequential decision, runs on Gemini **Pro**.
 
-**No cross-engine fallback — pause, don't degrade.** If a provider is out of credit, the pipeline does **not** silently switch engines (e.g. run research on Claude's web-search, or judgment on a weaker model). Switching engines changes *how* facts are sourced and erodes the consistency of the flow. Instead, both providers behave the same way: the run pauses and the work goes back in the queue, resuming automatically when credit returns. Lead capture is cheap and keeps running throughout, so nothing is lost — a dead provider costs you time, never stories. (A no-search model is *doubly* barred from research: it can't ground facts at all.)
+**Gemini has a backup; Claude does not.** When Gemini's quota, billing or key fails, research and verification run on Claude (the writing model) with Claude's own web search, and the engine keeps going (Vignesh, 2027-01-02). Each switch is recorded in the event feed and announced on Telegram once a day, Gemini is retried every hour, and the tokens and search fees count towards the daily budget. An answer made without a successful search is refused. Set `THELIVU_GEMINI_BACKUP=0` to go back to pausing. Every other provider failure pauses the run and puts the work back in the queue: short Gemini outages, and any Claude outage, because judgment and writing never move to another engine.
 
-**Symmetric outage behavior.** Gemini down → research/verify pause, leads wait. Claude down → judgment/writing pause, leads wait. Either way the queue keeps filling and drains when the provider is back. Quota alerts hit Telegram immediately — 🟡 temporary, 🔴 billing — one per issue per day; a pause posts a ⏸ card.
+**Outage behavior.** Gemini out of quota → research/verify move to Claude. Gemini briefly down → they pause, leads wait. Claude down → judgment/writing pause, leads wait. While paused, the queue keeps filling and drains when the provider is back. Quota alerts hit Telegram immediately — 🟡 temporary, 🔴 billing — one per issue per day; a pause posts a ⏸ card.
 
 ---
 
@@ -237,7 +237,7 @@ Set on **both** Railway services.
 | `TELEGRAM_CHANNEL_ID` | Yes | `@thelivu` (numeric ID for a private channel) |
 | `APPROVAL_MODE` | Yes | `telegram` in production |
 | `GEMINI_PRO_MODEL` | Optional | Verifier model, default `gemini-2.5-pro` |
-| `CONTACT_HANDLE` | Optional | Fills the `[contact]` footer, default `@Blazedddddd` |
+| `CORRECTIONS_CONTACT` | Optional | Where readers report errors, default `instagram.com/thelivu.reports` |
 | `DASHBOARD_PASSWORD` | Dashboard only | Required to start the dashboard — it refuses to run unprotected |
 | `BRAVE_API_KEY` | Optional | Reliable search fallback — api.search.brave.com |
 | `CHECK_INTERVAL_HOURS` | Optional | Default 6 |

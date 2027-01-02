@@ -9,7 +9,11 @@ quota exhausted, bad key) trips it; the tick then skips every LLM stage until it
 expires. A *transient* failure (overloaded, 500, timeout) does NOT trip it —
 those already pause + requeue via `_route_spine_failure` in the orchestrator.
 
-Deliberately NOT a fallback to another model. See `docs/attended-mode.md`: when
+One exception since 2027-01-02, Vignesh's call: when only Gemini is out, its search
+skills run on Claude with web search (see skill_runner._run_backup) and this breaker
+stays closed. `gemini_blocked_until` below remembers that Gemini is out.
+
+Otherwise NOT a fallback to another model. See `docs/attended-mode.md`: when
 credit runs out the work parks and Anil runs the cycle attended, rather than the
 trust gate silently moving to a weaker engine.
 
@@ -79,6 +83,39 @@ def clear():
     """Close the breaker immediately — after a top-up, or from `attend clear`."""
     kv_set(BLOCKED_UNTIL_KEY, "")
     kv_set(BLOCKED_REASON_KEY, "")
+    kv_set(GEMINI_UNTIL_KEY, "")
+    kv_set(GEMINI_REASON_KEY, "")
+
+
+# ---------------------------------------------------------------------------
+# Gemini-only outage: the search skills run on Claude until this lapses
+# ---------------------------------------------------------------------------
+
+GEMINI_UNTIL_KEY = "gemini_blocked_until"
+GEMINI_REASON_KEY = "gemini_blocked_reason"
+
+
+def mark_gemini_out(reason, minutes=DEFAULT_COOLDOWN_MINUTES):
+    """Send search skills straight to the backup for `minutes`, then try Gemini again."""
+    until = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    kv_set(GEMINI_UNTIL_KEY, until.isoformat())
+    kv_set(GEMINI_REASON_KEY, str(reason)[:500])
+
+
+def gemini_out():
+    """The reason while Gemini is known to be out, else None. Expires by comparison."""
+    raw = kv_get(GEMINI_UNTIL_KEY)
+    try:
+        until = datetime.fromisoformat(raw) if raw else None
+    except (TypeError, ValueError):
+        return None
+    if until is None:
+        return None
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) >= until:
+        return None
+    return kv_get(GEMINI_REASON_KEY) or "Gemini is out of quota"
 
 
 # ---------------------------------------------------------------------------

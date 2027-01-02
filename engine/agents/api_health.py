@@ -173,7 +173,9 @@ def _alert(name, error):
     try:
         from engine.agents.orchestrator import _notify
         _notify(f"⚠️ API check failed: {name} — {error}. Whatever depends on "
-                f"this will fail until it clears.")
+                f"this will fail until it clears.",
+                # These two expire and only the owner can sign in again.
+                now=name in ("instagram-graph", "youtube-oauth"))
     except Exception as e:
         log.warning("could not send api-health alert: %s", e)
 

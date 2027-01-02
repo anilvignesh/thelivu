@@ -330,7 +330,9 @@ def _autopublish_pending_runs():
                 log.info("Autopublished run #%s (desk=%s, legal_flag=%s, content_safety=%s)",
                          run_id, desk, legal_flag, safety_verdict)
                 _notify_safe(f"🤖 Auto-published run #{run_id} ({desk}) — {flag_note}."
-                             f"{safety_note} {result.get('article_url', '')}")
+                             f"{safety_note} {result.get('article_url', '')}",
+                             # Already public with a flag on it: the owner reading this is the check.
+                             now=bool(legal_flag or safety_note))
             elif result.get("blocked"):
                 _hold_blocked(run_id, desk, result)
             else:
@@ -504,12 +506,12 @@ def run_youtube_backfill_sweep():
         _crosspost_youtube(reel["id"], run)
 
 
-def _notify_safe(text):
+def _notify_safe(text, now=False):
     """_notify lives in orchestrator and imports half the module graph — import
     lazily to avoid a circular import, and never let a notification failure take
     down the sweep itself."""
     try:
         from engine.agents.orchestrator import _notify
-        _notify(text)
+        _notify(text, now=now)
     except Exception as e:
         log.warning("Could not send autopublish notification: %s", e)
