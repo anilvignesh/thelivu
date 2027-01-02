@@ -97,6 +97,7 @@ BASE_CSS = """
     font-size: 2.2rem; line-height: 1.25; }
   header.top nav, .foot nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; font-weight: 700; }
   header.top nav a, .foot nav a { padding: .6rem 0; }
+  header.top nav { gap: 0 clamp(.7rem, 3.4vw, 1.4rem); font-size: clamp(.88rem, 3.7vw, 1rem); }   /* four links on one line on a phone */
   .foot { margin-top: auto; background: var(--ink); color: #FFFFFF; padding: 2.5rem var(--gutter) 2rem; }
   .foot .promise { font-family: var(--poster); font-weight: 900; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: .95; word-spacing: .07em;
     color: var(--gold); max-width: 12em; margin-bottom: 1.2rem; text-wrap: balance; }
