@@ -129,6 +129,11 @@ GEMINI_MODEL    = os.environ.get("THELIVU_GEMINI_MODEL", "gemini-4-hydrogen")
 # Stronger Gemini for the highest-stakes search-grounded stage (the trust gate).
 # Gemini 4 Neon (2026-12-08, GA 2026-11-18): $3/$15 vs 2.5 Pro's $1.25/$10. Only the trust-gate skills use it.
 GEMINI_PRO_MODEL = os.environ.get("GEMINI_PRO_MODEL", "gemini-4-neon")
+# When Gemini's quota, billing or key fails, the search skills run on CLAUDE_MODEL with
+# Claude's own web search instead of stopping the engine. Set to 0 to pause as before.
+GEMINI_BACKUP = os.environ.get("THELIVU_GEMINI_BACKUP", "1").strip() != "0"
+# Most searches one backup call may make ($10 per 1,000, on top of tokens).
+BACKUP_MAX_SEARCHES = int(os.environ.get("THELIVU_BACKUP_MAX_SEARCHES", "8"))
 
 # --- Paths ---
 REPO_ROOT = Path(__file__).parent.parent

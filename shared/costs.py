@@ -53,8 +53,15 @@ RATES = {
     "gemini":        (1.50,  7.50) if date.today() >= date(2027, 1, 1) else (0.75, 3.75),   # flash — switches itself on 2027-01-01, see above;
     # costs are repriced from tokens at read time, so a 30-day view that spans the date shows the older rows at the new rate
     "gemini-lite":   (0.30,  2.50),   # flash-lite (3.5 Flash-Lite: stable price)
+    # Claude's web search fee, $10 per 1,000 searches. Not a model: one search is
+    # recorded as SEARCH_FEE_UNITS "input tokens" under SEARCH_FEE_MODEL, so every
+    # report and the budget governor count the fee without a column of its own.
+    "web-search":    (10.00, 0.00),
     "free":          (0.00,  0.00),   # NVIDIA-hosted Gemma/FLUX, attended work
 }
+
+SEARCH_FEE_MODEL = "claude-web-search"
+SEARCH_FEE_UNITS = 1000
 
 USD_TO_INR = 84
 
@@ -68,6 +75,8 @@ def tier_for(model):
     m = (model or "").lower()
     if any(f in m for f in _FREE_MARKERS):
         return "free"
+    if m == SEARCH_FEE_MODEL:
+        return "web-search"
     if "gemini" in m:
         if "neon" in m:
             return "gemini-neon"

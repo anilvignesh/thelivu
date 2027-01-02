@@ -4,9 +4,10 @@ Skill runner — two-provider routing.
 Research / verify : Gemini 2.5 Flash + Google Search grounding (verifier on Pro)
 Everything else   : Claude Sonnet (judgment, structured decisions, writing)
 
-A provider outage raises (the caller pauses + re-queues the work) — there is no
-cross-engine fallback, because switching engines would change how facts are
-sourced. See engine/CHARTER.md and the robustness design doc.
+When Gemini's quota, billing or key fails, its skills run on Claude with Claude's own
+web search (_run_backup; Vignesh's call, 2027-01-02, so used-up quota can't stop
+stories). Every switch is recorded and announced. Any other provider outage raises,
+and the caller pauses + re-queues the work.
 """
 
 import logging
@@ -20,7 +21,7 @@ from shared.config import (
     ANTHROPIC_API_KEY, GEMINI_API_KEY,
     NVIDIA_API_KEY, NVIDIA_MODEL, NVIDIA_BASE_URL,
     TELEGRAM_BOT_TOKEN, TELEGRAM_DRAFT_CHAT_ID,
-    SKILLS_DIR, DESKS_DIR,
+    SKILLS_DIR, DESKS_DIR, GEMINI_BACKUP, BACKUP_MAX_SEARCHES,
 )
 from engine.agents.tools import WEB_SEARCH_TOOL, execute_tool
 from shared import quota
@@ -185,13 +186,20 @@ def _mark_alerted(provider, alert_type):
         pass
 
 
-def _send_quota_alert(provider, skill_name, exc):
-    """Classify the error and send a Telegram notification if it warrants one."""
+def _send_quota_alert(provider, skill_name, exc, backup=False):
+    """Classify the error and send a Telegram notification if it warrants one.
+
+    `backup=True` means Claude has taken the work over: say so, and leave the
+    breaker closed because nothing needs to stop."""
     classification = _classify_error(provider, exc)
     if not classification:
         return
 
     alert_type, what, action = classification
+    if backup:
+        action = ("None needed to keep stories moving: research and verification are running "
+                  "on Claude with web search, within the daily budget. Gemini is retried every "
+                  "hour. To switch back sooner, top up or enable billing at aistudio.google.com")
 
     # A hard failure (wallet or key) will not succeed on retry — open the breaker
     # so the 2-minute tick stops hammering a dead API. Transient errors fall
@@ -199,13 +207,16 @@ def _send_quota_alert(provider, skill_name, exc):
     # Tripping is independent of the once/day alert dedup below — the alert is
     # noise control, the breaker is the actual mechanism, and the breaker must be
     # re-armed on every hard failure even on a day we've already alerted.
-    if alert_type in quota.HARD_ALERT_TYPES:
+    if alert_type in quota.HARD_ALERT_TYPES and not backup:
         try:
             quota.trip(f"{provider.title()}: {what}")
         except Exception as e:
             log.warning("Could not trip the LLM breaker: %s", e)
 
-    if _already_alerted(provider, alert_type):
+    # A backup notice and a "work has stopped" notice are different news, so one
+    # must not silence the other for the day.
+    dedup = f"{alert_type}_backup" if backup else alert_type
+    if _already_alerted(provider, dedup):
         return  # already told the user today
 
     provider_label = provider.title()
@@ -223,7 +234,7 @@ def _send_quota_alert(provider, skill_name, exc):
             json={"chat_id": str(TELEGRAM_DRAFT_CHAT_ID), "text": text},
             timeout=10,
         )
-        _mark_alerted(provider, alert_type)
+        _mark_alerted(provider, dedup)
         log.info("Quota alert sent for %s (%s)", provider, alert_type)
     except Exception as e:
         log.warning("Failed to send quota alert: %s", e)
@@ -695,6 +706,120 @@ def _extract_claude_text(response):
     return text
 
 
+# ── Backup for Gemini outages: Claude with Claude's own web search ────────────
+
+class GeminiOut(RuntimeError):
+    """Gemini is out of quota and the backup could not do the work either."""
+
+
+class UngroundedBackup(RuntimeError):
+    """The backup produced nothing usable, or answered without searching. Specific to
+    the item, so the orchestrator counts it instead of treating it as an outage."""
+
+
+_BACKUP_MAX_RESUMES = 2
+_BACKUP_NOTE = (
+    "\n\nSEARCH NOTE: use the web_search tool for every fact, as your instructions require "
+    "for Google Search. Write each source's full URL in your output text: citation metadata "
+    "is discarded, so a source you do not write out is lost. If the searches fail, say so and "
+    "use your failure value."
+)
+
+
+def _gemini_hard_failure(exc):
+    """True for a quota, billing or key failure: retrying Gemini now cannot help."""
+    found = _classify_error("gemini", exc)
+    return bool(found) and found[0] in quota.HARD_ALERT_TYPES
+
+
+def _search_answer(blocks):
+    """The answer's text. Citations split one sentence into several text blocks, so
+    neighbours join with nothing between them; a tool block in between is a new line."""
+    out, gap = "", False
+    for b in blocks:
+        if getattr(b, "type", "") == "text":
+            out += ("\n" if gap and out else "") + b.text
+            gap = False
+        else:
+            gap = True
+    return out.strip()
+
+
+def _run_claude_search(skill_name, input_text, system_prompt, max_tokens, run_id=None):
+    """One research call on CLAUDE_MODEL with the server-side web search tool."""
+    from shared.costs import SEARCH_FEE_MODEL, SEARCH_FEE_UNITS
+    client = _get_claude()
+    system = [{"type": "text", "text": system_prompt + _BACKUP_NOTE,
+               "cache_control": {"type": "ephemeral"}}]
+    messages = [{"role": "user", "content": input_text}]
+    # Identical on every resume: Sonnet 5.6 returns a 400 if `tools` changes once a
+    # conversation has thinking blocks. max_uses counts per request, not per turn.
+    tools = [{"type": "web_search_20260318", "name": "web_search",
+              "max_uses": BACKUP_MAX_SEARCHES}]
+    blocks, extra = [], {}
+    tin = tout = cw = cr = searches = 0
+    log.info("Running %s via Claude (%s) + web search [Gemini backup]", skill_name, CLAUDE_MODEL)
+    try:
+        for _ in range(_BACKUP_MAX_RESUMES + 1):
+            r = client.messages.create(
+                model=CLAUDE_MODEL, system=system, tools=tools, messages=messages,
+                max_tokens=max_tokens, output_config={"effort": CLAUDE_EFFORT}, **extra)
+            u = r.usage
+            tin += u.input_tokens
+            tout += u.output_tokens
+            cw += getattr(u, "cache_creation_input_tokens", 0) or 0
+            cr += getattr(u, "cache_read_input_tokens", 0) or 0
+            searches += getattr(getattr(u, "server_tool_use", None), "web_search_requests", 0) or 0
+            blocks += r.content
+            if r.stop_reason != "pause_turn":
+                break
+            messages.append({"role": "assistant", "content": r.content})
+            if getattr(r, "container", None):
+                extra = {"extra_body": {"container": r.container.id}}
+    finally:
+        _record_claude(skill_name, tin, tout, run_id, CLAUDE_MODEL, cw, cr)
+        if searches:
+            _record_claude(skill_name, searches * SEARCH_FEE_UNITS, 0, run_id, SEARCH_FEE_MODEL)
+
+    if not searches:
+        # Failed searches arrive inside a normal 200 response, and are not billed.
+        codes = sorted({str(getattr(b.content, "error_code", "?")) for b in blocks
+                        if getattr(b, "type", "") == "web_search_tool_result"
+                        and not isinstance(b.content, list)})
+        if codes:
+            raise RuntimeError(f"Claude web search unavailable ({', '.join(codes)})")
+        raise UngroundedBackup(f"Claude answered {skill_name} without searching the web")
+    answer = _search_answer(blocks)
+    if r.stop_reason in ("refusal", "pause_turn") or not answer:
+        raise UngroundedBackup(f"Claude gave no finished answer for {skill_name} "
+                               f"(stop_reason={r.stop_reason})")
+    return answer
+
+
+def _run_backup(skill_name, input_text, system_prompt, max_tokens, run_id, cause):
+    """Do a Gemini skill on Claude because Gemini is out (`cause`: exception or reason).
+
+    If Claude fails as well, this ends where a Gemini outage always did: breaker
+    open, alert sent, and an error the orchestrator pauses and re-queues on."""
+    try:
+        from shared.db import record_event
+        record_event(kind="gemini-backup", title=f"{skill_name} ran on Claude: Gemini is out",
+                     body=str(cause)[:300], run_id=run_id, level="warn")
+    except Exception:
+        log.warning("could not record the Gemini backup for %s", skill_name)
+    try:
+        return _run_claude_search(skill_name, input_text, system_prompt,
+                                  max(max_tokens, 16000), run_id)
+    except UngroundedBackup:
+        raise
+    except Exception as e:
+        log.warning("Gemini backup failed for %s (%s) — pausing.", skill_name, e)
+        out = GeminiOut(f"Gemini quota is used up ({str(cause)[:150]}) and the Claude backup "
+                        f"failed: {str(e)[:200]}")
+        _send_quota_alert("gemini", skill_name, out)
+        raise out from e
+
+
 # ── Attended mode — the human-operated provider ───────────────────────────────
 #
 # When the APIs run dry we do NOT reroute the trust gate to a weaker model (see
@@ -779,18 +904,18 @@ def attended_mode():
 def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
               run_id=None, topic=None):
     """
-    Route a skill to its provider. There is NO cross-engine fallback on failure.
+    Route a skill to its provider.
 
     Routing:
       Attended mode   → the human-driven session (see _run_attended)
       Gemini skills   → Gemini 2.5 Flash + Google Search (verifier on Pro)
       Everything else → Claude Sonnet (editorial judgment, writing, gates)
 
-    On a provider failure the work pauses and re-queues rather than moving to a
-    substitute engine — switching engines mid-spine would change how facts are
-    sourced and would silently move the trust gate onto a different model.
-    (A Gemini *content block* is the one exception: it's permanent rather than
-    transient, so it falls to Claude+web-search. See the handler below.)
+    Gemini skills move to Claude with web search in two cases: a content block
+    (permanent for that prompt) and a quota/billing/key failure (_run_backup, on
+    unless THELIVU_GEMINI_BACKUP=0). Both are recorded, never silent. Timeouts and
+    server errors pass on their own, so they still pause and re-queue, and so does
+    every Claude failure: Claude's work never moves to another engine.
     """
     from shared.db import agent_start, agent_done
 
@@ -836,6 +961,9 @@ def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
         preferred = "gemini"
         gemini_model = GEMINI_PRO_MODEL if skill_name in _GEMINI_PRO_SKILLS else GEMINI_MODEL
         model_label = gemini_model
+        gemini_out = quota.gemini_out() if GEMINI_BACKUP else None
+        if gemini_out:
+            model_label = CLAUDE_MODEL
     else:
         preferred = "claude"
         claude_model = HAIKU_MODEL if skill_name in _HAIKU_SKILLS else CLAUDE_MODEL
@@ -849,6 +977,9 @@ def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
             # less room for the actual response at the default 4096. Boost to 8192 minimum
             # so research skills never silently truncate (which causes text=None crashes).
             gemini_max = max(max_tokens, 8192)
+            if gemini_out:
+                return _run_backup(skill_name, input_text, system_prompt, gemini_max, run_id,
+                                   gemini_out)
             try:
                 return _run_gemini(skill_name, input_text, system_prompt, gemini_max, run_id,
                                    model=gemini_model)
@@ -887,10 +1018,14 @@ def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
                 return _run_claude(skill_name, input_text, system_prompt,
                                    [WEB_SEARCH_TOOL] + (extra_tools or []), max_tokens, run_id)
             except Exception as e:
-                # A quota/outage/transport failure IS transient — pause so the lead
-                # waits in the queue until Gemini is back, rather than silently
-                # re-sourcing facts through a different engine. (Same philosophy as a
-                # Claude outage: if it's down, it's down — capture, queue, resume.)
+                if GEMINI_BACKUP and _gemini_hard_failure(e):
+                    log.warning("Gemini is out for %s (%s) — using the Claude backup.", skill_name, e)
+                    quota.mark_gemini_out(_classify_error("gemini", e)[1])
+                    out = _run_backup(skill_name, input_text, system_prompt, gemini_max, run_id, e)
+                    _send_quota_alert("gemini", skill_name, e, backup=True)
+                    return out
+                # A timeout or server error passes on its own — pause so the lead
+                # waits in the queue until Gemini is back.
                 log.warning("Gemini failed for %s (%s) — pausing (no fallback).", skill_name, e)
                 _send_quota_alert("gemini", skill_name, e)
                 raise
