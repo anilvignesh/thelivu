@@ -154,8 +154,7 @@
      "k",
      "l",
      "n",
-     "o",
-     "p"
+     "o"
     ]
    },
    {
@@ -183,7 +182,11 @@
     "say": [
      {
       "id": "1",
-      "text": "But across ten mills, the money held as security covered less than half the shortage."
+      "text": "But at ten mills, over seventy nine crore rupees of the missing paddy had no security behind it."
+     },
+     {
+      "id": "2",
+      "text": "So if it never comes back, who pays for the rest?"
      }
     ],
     "data": {
@@ -198,11 +201,13 @@
    },
    {
     "type": "light",
-    "head": [],
+    "head": [
+     "Then someone went and looked."
+    ],
     "say": [
      {
       "id": "1",
-      "text": "The computer said it was there. Someone had to go and look."
+      "text": "The computer said it was there. Then someone went and looked."
      }
     ],
     "data": {
@@ -275,11 +280,7 @@
   },
   {
    "id": "o",
-   "excerpt": "TO FILL: PTI in Outlook, 14 October 2026"
-  },
-  {
-   "id": "p",
-   "excerpt": "TO FILL: PTI in ThePrint"
+   "excerpt": "PTI in Deccan Chronicle, 14 October 2026: The liability arose from the Centre's refusal to reduce the out-turn ratio (OTR) for rice recovery from 68 per cent to 64.5 per cent, as demanded by mill owners, he said in a statement."
   }
  ],
  "known": "Comptroller and Auditor General of India, Report No. 5 of 2026, Kerala: Procurement of Paddy and Supply Chain Management of Rice in Public Distribution System"
