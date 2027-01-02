@@ -65,7 +65,7 @@ def _ask(system, user, search=False):
                                            config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=8000, **extra))
         text = r.text or ""
     except Exception as e:                                       # noqa: BLE001
-        if "timeout" in type(e).__name__.lower() or getattr(e, "code", None) == 504:      # may be this story's search: let the next one have its turn
+        if (type(e).__name__ != "ConnectTimeout" and "timeout" in type(e).__name__.lower()) or getattr(e, "code", None) == 504:      # may be this story's search: let the next one have its turn
             raise BadAnswer(f"no answer in time ({type(e).__name__})") from e
         raise Unavailable(f"{type(e).__name__}: {str(e)[:200]}") from e
     try:
@@ -103,9 +103,9 @@ def _searched(response):
 
 
 def _returned(outlets, sites):
-    """Which of the outlets the model named are among the sites the search returned."""
+    """The outlets the model named that the search also returned, one for each site: two papers on one website count once."""
     named = {re.sub(r"^(https?://)?(www\.)?", "", str(o).strip().lower()).split("/")[0] for o in outlets if str(o).strip()} if isinstance(outlets, list) else set()
-    return sorted(n for n in named if any(n == s or s.endswith("." + n) or n.endswith("." + s) for s in sites))
+    return sorted(set({s: n for n in sorted(named) for s in sites if n == s or s.endswith("." + n) or n.endswith("." + s)}.values()))
 
 
 def _norm(s):

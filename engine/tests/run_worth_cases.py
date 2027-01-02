@@ -95,6 +95,8 @@ def client_cases():
     check("a reply that is not JSON", ask("Sure!", queried), "BadAnswer")
     check("a story whose search times out does not stop the rest", ask(error=type("ReadTimeout", (Exception,), {})()), "BadAnswer")
     check("no quota is an outage", ask(error=RuntimeError("429 RESOURCE_EXHAUSTED")), "Unavailable")
+    check("but never getting through is an outage", ask(error=type("ConnectTimeout", (Exception,), {})()), "Unavailable")
+    check("two papers on one website count once", len(worth._returned(["timesofindia.indiatimes.com", "economictimes.indiatimes.com"], {"indiatimes.com"})), 1)
     check("timesofindia.indiatimes.com is found as indiatimes.com", worth._returned(["timesofindia.indiatimes.com"], {"indiatimes.com"}), ["timesofindia.indiatimes.com"])
 
 
