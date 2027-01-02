@@ -237,7 +237,7 @@ Set on **both** Railway services.
 | `TELEGRAM_CHANNEL_ID` | Yes | `@thelivu` (numeric ID for a private channel) |
 | `APPROVAL_MODE` | Yes | `telegram` in production |
 | `GEMINI_PRO_MODEL` | Optional | Verifier model, default `gemini-2.5-pro` |
-| `CONTACT_HANDLE` | Optional | Fills the `[contact]` footer, default `@Blazedddddd` |
+| `CORRECTIONS_CONTACT` | Optional | Where readers report errors, default `instagram.com/thelivu.reports` |
 | `DASHBOARD_PASSWORD` | Dashboard only | Required to start the dashboard — it refuses to run unprotected |
 | `BRAVE_API_KEY` | Optional | Reliable search fallback — api.search.brave.com |
 | `CHECK_INTERVAL_HOURS` | Optional | Default 6 |

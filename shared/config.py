@@ -75,8 +75,9 @@ TELEGRAM_DRAFT_CHAT_ID = os.environ.get("TELEGRAM_DRAFT_CHAT_ID", "")
 # The public channel (@thelivu or numeric ID)
 TELEGRAM_CHANNEL_ID = os.environ.get("TELEGRAM_CHANNEL_ID", "")
 # Contact handle that fills the "[contact]" placeholder in the published footer
-# (corrections / grievances). Override via env; defaults to the owner's handle.
-CONTACT_HANDLE = os.environ.get("CONTACT_HANDLE", "@Blazedddddd")
+# (corrections / grievances). Written as an address, not "@thelivu.reports": Telegram would link that to @thelivu.
+# The variable is not the old CONTACT_HANDLE, which may still hold a personal handle on the server.
+CONTACT_HANDLE = os.environ.get("CORRECTIONS_CONTACT") or "instagram.com/thelivu.reports"
 # Public join link for the channel (https://t.me/<handle>), shown as a permanent
 # button at the top of the bio page. Blank until the channel has a public
 # @username — the numeric TELEGRAM_CHANNEL_ID is not a linkable URL.
