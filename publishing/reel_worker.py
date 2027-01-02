@@ -347,6 +347,27 @@ def _build_remake(old_reel_id, run_id, notes):
     return result
 
 
+def _worth_telling(run_ids):
+    """Of these published runs, the ones whose story needs a reel (engine/distribution/worth.py). Verdicts are kept, and at most three are asked afresh a pass."""
+    from engine.distribution import worth
+    from shared.db import get_run, kv_get
+    out, fresh = [], 0
+    for i in run_ids:
+        known = worth.standing(kv_get(f"worth_run_{i}"))
+        if known is None and fresh == 3:
+            continue
+        fresh += known is None
+        try:
+            if worth.run_verdict(get_run(i))[0]:
+                out.append(i)
+        except worth.BadAnswer as e:
+            log.warning("run #%s not judged: %s", i, e)
+        except worth.Unavailable as e:
+            log.warning("no reels for now, stories cannot be judged: %s", e)
+            break
+    return out
+
+
 def run_once():
     did_something = False
 
@@ -358,6 +379,8 @@ def run_once():
             _build_remake(r["id"], r["run_id"], r.get("notes"))
 
     candidates = [c for c in _find_candidates() if not _parked(c["id"])]
+    telling = set(_worth_telling([c["id"] for c in candidates]))
+    candidates = [c for c in candidates if c["id"] in telling]
     if candidates:
         log.info("%d run(s) awaiting a reel: %s", len(candidates),
                   [c["id"] for c in candidates])

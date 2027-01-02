@@ -82,6 +82,7 @@ import re
 from datetime import datetime, timezone
 
 from engine.distribution.gate import social_blocked
+from engine.distribution.worth import Unavailable, first_worth
 from shared import content_safety
 
 log = logging.getLogger("autopublish")
@@ -163,10 +164,8 @@ def _autopublish_eligible(run):
 
 def run_autopublish_sweep():
     """One pass: auto-publish eligible pending_human runs, then auto-post
-    whichever of (ready reel, pending carousel) is best inside the fixed
-    POST_SLOTS_IST windows (five a day) — see above. At most one post per
-    window, reel preferred over carousel, and only if something eligible is
-    actually ready — engine.distribution.timing's learned-priors approach is
+    the best ready reel inside the fixed POST_SLOTS_IST windows — see above.
+    At most one post per window, and only if a reel is worth posting — engine.distribution.timing's learned-priors approach is
     no longer used by either format as of 2026-08-30.
 
     Cheap no-op when nothing's eligible. Call once per orchestrator tick, same as
@@ -203,6 +202,8 @@ def run_autopublish_sweep():
 # Widened 2026-10-24 (Anil: "if it's relevant we post, no restriction"): two slots a day could not keep up with
 # the three to four reels the lanes make, so a backlog of seven built up. Five slots, at least 2.5 hours apart;
 # a slot with nothing eligible still posts nothing.
+# 2027-01-02 (Vignesh): "we are not gonna post everyday, rather we will post based on what needs to be reported". The slots are now only
+# the hours at which a post may go out; worth.py decides whether a story is posted at all.
 POST_SLOTS_IST = [(8, 0), (12, 0), (15, 30), (18, 30), (21, 0)]
 POST_SLOT_WINDOW_MINUTES = 10  # comfortably >1 tick (ticks are every 2 min)
 LAST_POST_SLOT_KEY = "last_post_slot"
@@ -371,11 +372,11 @@ AUTOPOST_PAUSE_KEY = "autopost_paused"
 
 
 def _autopost_ready_slot():
-    """Fixed-schedule poster for BOTH reels and carousels (2026-08-30) — see
-    POST_SLOTS_IST's comment above. One post per window, reel preferred over
-    carousel (empirically ~10x the reach), news desk preferred over EK/GK
-    within whichever format wins, nothing posted if nothing eligible is
-    ready in either format — not mandatory.
+    """Fixed-schedule poster for reels — see POST_SLOTS_IST's comment above. At
+    most one per window, news desk preferred over EK/GK, and nothing when no
+    ready reel is worth posting (worth.py). Carousels left this path on
+    2027-01-02 (Vignesh: "we will stick with reels, thats what people watch");
+    one can still be posted by hand from Telegram or the dashboard.
 
     Manual kill switch (AUTOPOST_PAUSE_KEY, 2026-08-30): Anil, after a reel
     posted with no illustrations (FLUX outage, fell back to text-slides) and
@@ -386,12 +387,12 @@ def _autopost_ready_slot():
     there once resumed. Toggle via the Telegram bot: /pauseposting,
     /resumeposting. Does NOT touch _autopublish_pending_runs (publishing the
     article to the website) — that's text, unaffected by either bug."""
-    from shared.db import get_ready_reels, get_pending_carousels, get_run, kv_get, kv_set
+    from shared.db import get_ready_reels, get_run, kv_get, kv_set
 
     if kv_get(AUTOPOST_PAUSE_KEY):
         return  # posting paused — see docstring above
 
-    from publishing.publish import post_reel_run, post_carousel_run
+    from publishing.publish import post_reel_run
 
     now = datetime.now(timezone.utc)
     slot = _current_post_slot(now)
@@ -409,8 +410,13 @@ def _autopost_ready_slot():
         reel_candidates = prefer_other_lane(reel_candidates, _last_posted_lane())
     except Exception as e:                      # noqa: BLE001  - ordering is a preference, never a reason to skip a slot
         log.warning("lane alternation skipped: %s", e)
-    if reel_candidates:
-        run, reel = reel_candidates[0]
+    try:
+        best = first_worth(reel_candidates)     # having something ready is not a reason to post it
+    except Unavailable as e:
+        log.warning("Slot %s: cannot judge yet which reel is worth posting: %s", slot, e)
+        return                                  # don't stamp the slot: the next tick in this window asks again
+    if best:
+        run, reel = best
         try:
             result = post_reel_run(reel["id"])
         except Exception as e:
@@ -426,26 +432,9 @@ def _autopost_ready_slot():
             # beat, covers the dashboard tap too) — no separate call needed.
         return
 
-    carousel_candidates = _eligible_ranked(get_pending_carousels(), get_run)
-    if carousel_candidates:
-        run, carousel = carousel_candidates[0]
-        try:
-            result = post_carousel_run(carousel["id"])
-        except Exception as e:
-            log.error("Autopost failed for carousel #%s: %s", carousel["id"], e, exc_info=True)
-            return  # don't stamp the slot — worth another try later this window
-        if result.get("ok"):
-            kv_set(LAST_POST_SLOT_KEY, slot)
-            desk = (run or {}).get("desk") or "news"
-            log.info("Autoposted carousel #%s (desk=%s, slot=%s, no reel ready)",
-                     carousel["id"], desk, slot)
-            _notify_safe(f"🤖 Auto-posted carousel for run #{run['id']} ({desk} desk) — "
-                         f"{slot} slot, no reel was ready. {result.get('permalink', '')}")
-        return
-
-    # Nothing eligible in either format this window — skip, not an error.
+    # No reel worth posting — skip, not an error.
     kv_set(LAST_POST_SLOT_KEY, slot)
-    log.info("Slot %s: nothing eligible ready (reel or carousel), posting nothing", slot)
+    log.info("Slot %s: no reel worth posting, posting nothing", slot)
 
 
 def _crosspost_youtube(reel_id, run):

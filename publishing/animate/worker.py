@@ -174,13 +174,16 @@ def process(story_path):
     mp4, review = render(story_path)
     mp4 = fit(mp4)
     run_id = story.get("run_id") or _make_run(story)
+    if story.get("worth") and not story.get("run_id"):       # an article's verdict is already stored under its own run
+        from shared.db import kv_set
+        kv_set(f"worth_run_{run_id}", f"yes: {story['worth'][:400]}")
     reasons = needs_review(story, review)
     auto = not reasons
     reel_id = save_reel(run_id, mp4.read_bytes(), cap, kind="animate", presentation_style="animate")
     update_reel(reel_id, status="ready" if auto else "held",
                 notes="animate reel, clean on every gate: auto-posts at the next slot" if auto else "animate reel, held for review: " + "; ".join(reasons))
     log.info("%s: reel #%s %s for run #%s%s", story["name"], reel_id, "READY (auto-post)" if auto else "held", run_id, "" if auto else " - " + "; ".join(reasons))
-    _notify(reel_id, run_id, story["title"], reasons)
+    _notify(reel_id, run_id, story["title"], reasons, story.get("worth") or "")
     return reel_id
 
 
@@ -193,11 +196,13 @@ def needs_review(story, review):
     from shared.db import kv_get, _conn
     from publishing.animate import factcheck
     out = []
+    if not story.get("worth"):
+        out.append("nobody has judged whether this story needs telling")
     unchecked = factcheck.hold_reason(story)
     if unchecked:
         out.append(unchecked)
     if kv_get("animate_autopost_off"):
-        out.append("auto-post is switched off (kv animate_autopost_off)")
+        out.append("every reel waits for your tap")
     if story.get("run_id"):
         c = _conn(); cur = c.cursor()
         cur.execute("SELECT legal_flag FROM pipeline_runs WHERE id = %s", (story["run_id"],))
@@ -218,11 +223,12 @@ def _next_slot():
                 return t.strftime("%a %H:%M IST")
 
 
-def _notify(reel_id, run_id, title, reasons):
+def _notify(reel_id, run_id, title, reasons, worth=""):
     from publishing.reel_worker import _tg_post_video
     base = os.environ.get("SLIDE_SERVER_BASE_URL", "").rstrip("/")
     if not base:
         return
+    title = f"{title}\n\nWhy it matters: {worth[:300]}" if worth else title
     if reasons:
         head = f"🎬 Reel #{reel_id} HELD for your review (run #{run_id}, animate)\n{title}\n\nWhy: " + "; ".join(reasons) + "\n\nWatch, then tap Post or Kill."
     else:
