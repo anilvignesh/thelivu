@@ -20,15 +20,15 @@ _PAGE = """<!DOCTYPE html>
 {base_css}
   .band .channel {{ display: inline-block; margin-top: 1rem; font-weight: 800; }}
   main ul {{ list-style: none; }}
-  a.link {{ display: block; padding: 1.3rem var(--gutter); border-bottom: 2px solid var(--line); text-decoration: none;
-    font-family: var(--poster); font-weight: 900; font-size: 1.75rem; line-height: 1; word-spacing: .07em; }}
-  li.pinned a.link {{ background: var(--ink); color: var(--gold); border-color: var(--gold); }}
+  a.link {{ display: block; padding: 1.3rem var(--gutter); border-bottom: 1px solid var(--rule); text-decoration: none; font-weight: 800; font-size: 1.5rem;
+    line-height: 1.1; letter-spacing: -.025em; }}
+  li.pinned a.link {{ text-decoration: underline; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; }}
   .empty {{ padding: 3rem var(--gutter); }}
 </style>
 </head>
-<body>
+<body class="night">
 {header}
-<div class="band"><h1 class="poster t-m">Read the evidence</h1>{channel_line}</div>
+<div class="band"><h1 class="t-m pool">Read the evidence</h1>{channel_line}</div>
 <main>
 {body}
 </main>

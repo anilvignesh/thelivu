@@ -18,6 +18,7 @@ figure is fully visible with no JS at all.
 import html
 import re
 
+from publishing.lightart import art_for, svg
 from publishing.sitestyle import BASE_CSS, footer, header, nice_date, share_tags, status_block, title_size
 
 _SLUG_MAX = 60
@@ -123,7 +124,7 @@ def _blocks_to_html(blocks, slides=None):
             lvl = min(max(b.level, 2), 4)  # the H1 slot belongs to the title
             out.append(f"<h{lvl}>{_inline(b.text)}</h{lvl}>")
         elif b.type == "blockquote":
-            out.append(f"<blockquote>{_inline(b.text)}</blockquote>")
+            out.append(f"<blockquote><span>{_inline(b.text)}</span></blockquote>")
         elif b.type == "callout":
             # The shape-B view label. Deliberately not a blockquote: it is a
             # statement about the piece, and a reader skimming must register it
@@ -161,39 +162,40 @@ _PAGE = """<!DOCTYPE html>
 <style>
 {base_css}
   .band .meta {{ margin-top: clamp(1.2rem, 2.5vw, 2rem); }}
-  article {{ font-size: 1.15rem; line-height: 1.6; width: 100%; max-width: 46rem; margin: 0 auto; padding: clamp(2rem, 4vw, 3.5rem) var(--gutter) 3rem; }}
-  article h2 {{ font-family: var(--poster); font-weight: 900; font-size: clamp(2.1rem, 4.6vw, 3rem); line-height: .98; word-spacing: .07em; margin: 2.8rem 0 1rem; }}
-  article h3, article h4 {{ margin: 2rem 0 .6rem; line-height: 1.25; font-size: 1.3rem; }}
+  .band .art {{ max-height: 34vh; margin-bottom: clamp(1.6rem, 3.4vw, 3rem); }}
+  article {{ font-size: 1.125rem; line-height: 1.65; width: 100%; max-width: calc(38rem + 2 * var(--gutter)); margin: 0 auto; padding: clamp(2rem, 4vw, 3.5rem) var(--gutter) 3rem; }}
+  article h2 {{ font-size: clamp(1.75rem, 3.6vw, 2.3rem); line-height: 1.08; margin: 3rem 0 1rem; }}
+  article h3, article h4 {{ margin: 2rem 0 .6rem; line-height: 1.25; font-size: 1.3rem; letter-spacing: -.015em; }}
   article h4 {{ font-size: 1.15rem; }}
-  p {{ margin-bottom: 1.2rem; }}
-  .meta {{ margin-bottom: 0; }}
+  article p {{ margin-bottom: 1.25rem; }}
   ul {{ margin: 0 0 1.2rem 1.3rem; }}
   li {{ margin-bottom: .5rem; }}
-  /* the source's own words: the one place a serif appears */
-  blockquote {{ background: var(--ink); color: #FFFFFF; font-family: var(--serif); font-size: 1.35rem; line-height: 1.4; padding: 1.5rem 1.6rem; margin: 2rem 0; }}
+  /* a source's own words, lit like a line on a document: marker on white paper, lit text on Night */
+  blockquote {{ font-size: 1.45rem; font-weight: 600; line-height: 1.5; letter-spacing: -.01em; margin: 2.2rem 0; }}
+  blockquote span {{ background: var(--lamp); color: var(--night); padding: .08em .22em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }}
+  blockquote ::selection {{ background: var(--night); color: var(--lamp); }}
+  blockquote a {{ text-decoration-color: var(--night); }}
   aside.callout, aside.correction {{ border: 3px solid var(--line); padding: 1rem 1.2rem; margin: 0 0 1.8rem; font-size: 1.05rem; line-height: 1.5; }}
-  aside.correction {{ background: var(--gold); border-color: var(--gold); color: var(--ink); }}
   aside.correction p {{ margin-bottom: .6rem; }}
-  .sources {{ border-top: 3px solid var(--line); margin-top: 3rem; font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }}
+  .sources {{ border-top: 2px solid var(--line); margin-top: 3rem; font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }}
   .sources h2 {{ margin-top: 1.5rem; }}
   .sources ul {{ list-style: none; margin: 0 0 1.5rem; }}
-  .sources li {{ padding: .85rem 0; margin: 0; border-bottom: 2px solid var(--line); }}
-  .sources a {{ font-weight: 800; }}
+  .sources li {{ padding: .85rem 0; margin: 0; border-bottom: 1px solid var(--rule); }}
+  .sources a {{ font-weight: 600; }}
   .colophon {{ color: var(--dim); }}
-  hr {{ border: none; border-top: 3px solid var(--line); margin: 2.5rem 0; }}
-  article a {{ text-decoration-thickness: 2px; }}
-  #reading-progress {{ position: fixed; top: 0; left: 0; height: 5px; width: 0%; background: var(--gold); z-index: 10; }}
+  hr {{ border: none; border-top: 1px solid var(--rule); margin: 2.5rem 0; }}
+  #reading-progress {{ position: fixed; top: 0; left: 0; height: 4px; width: 0%; background: var(--lamp); z-index: 10; }}
   figure {{ margin: 2.5rem 0; }}
   figure img {{ display: block; width: 100%; }}
   figcaption {{ font-size: .95rem; color: var(--dim); margin-top: .5rem; }}
   figure.reel-figure {{ margin: 0 auto 2.5rem; max-width: 24rem; }}
-  figure.reel-figure video {{ display: block; width: 100%; max-height: 80vh; aspect-ratio: 9 / 16; background: var(--ink); object-fit: cover; }}
+  figure.reel-figure video {{ display: block; width: 100%; max-height: 80vh; aspect-ratio: 9 / 16; background: #000; object-fit: cover; }}
 </style>
 </head>
 <body>
 <div id="reading-progress"></div>
 {header}
-<div class="band"><h1 class="poster {size}">{title}</h1>
+<div class="band">{art}{art_note}<h1 class="{size}">{title}</h1>
 <p class="meta">{status}</p></div>
 <article>
 {body}
@@ -236,7 +238,8 @@ _NOT_FOUND = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thelivu</title>
 <style>
-  body { background: #FFB612; color: #14110B; font-family: Arial, sans-serif; font-weight: 700; font-size: 1.3rem; padding: 4rem 1.5rem; }
+  @font-face { font-family: 'Schibsted Grotesk'; src: url('/static/SchibstedGrotesk.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+  body { background: #07080B; color: #FFFFFF; font-family: 'Schibsted Grotesk', Arial, sans-serif; font-weight: 700; font-size: 1.3rem; padding: 4rem 1.5rem; }
   a { color: inherit; }
 </style>
 </head>
@@ -279,6 +282,7 @@ def render_article(article, published_at=None, slides=None, reel_id=None, correc
     if published_at:
         # both TIMESTAMP (postgres) and TEXT (sqlite) arrive stringifiable
         date = nice_date(published_at)
+    art = art_for(run_id)
     return _PAGE.format(
         title=_inline(article.title),
         title_attr=html.escape(article.title, quote=True),
@@ -287,7 +291,8 @@ def render_article(article, published_at=None, slides=None, reel_id=None, correc
         share=share_tags(base_url, f"share/{int(run_id)}.png" if run_id else "share/site.png"),
         header=header(),
         footer=footer(),
-        size=title_size(article.title),
+        size=title_size(article.title) + ("" if art else " pool"), art=svg(art) if art else "",
+        art_note=f'<p class="art-note">{html.escape(art.note)}</p>' if art and art.note else "",
         status=status_block(article.confidence_label, "Published " + (date or "recently")),
         body=_corrections_html(corrections) + _reel_figure(reel_id, article.title) + _blocks_to_html(article.blocks, slides),
     )

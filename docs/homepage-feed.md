@@ -5,10 +5,10 @@ update it if the design changes.*
 
 ## January 2027 redesign
 
-The front page is now a marigold lead (the newest story, its headline figure set giant, its reel beside it when it has one) above a
-grid of flat colour blocks. It no longer shows carousel slides, old reel stills or drawn stand-in covers, the sticky mini bar, the
-Latest rail or scroll reveals. Each block opens with the story's first sentences, not its first subheading. See "The bold look" in
-`engine/BRAND.md`. The notes below describe the earlier design where they differ.
+The front page is a dark page: the newest story leads with its drawing (`publishing/lightart.py`), its reel, or its headline in a pool
+of light, above full-width rows. The row under the pointer, or in the middle of a phone, is lit and the others wait in grey. It no longer
+shows carousel slides, old reel stills or drawn stand-in covers, the sticky mini bar, the Latest rail or scroll reveals. Each row opens
+with the story's first sentences, not its first subheading. See "Light" in `engine/BRAND.md`. The notes below describe the earlier design where they differ.
 
 ## Requirement
 

@@ -24,7 +24,7 @@ _PAGE = """<!DOCTYPE html>
 </head>
 <body>
 {header}
-<div class="band"><h1 class="poster t-l">Privacy</h1><p class="lede">Last updated {updated}.</p></div>
+<div class="band"><h1 class="t-m">Privacy</h1><p class="lede">Last updated {updated}.</p></div>
 <main class="page">
 
 <p>Thelivu ("we", "the site") is an independent, verification-first news

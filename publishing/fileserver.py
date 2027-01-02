@@ -172,7 +172,7 @@ def _make_handler(slides_dir):
             # no-path-traversal posture as the slide serving below.
             if name.startswith("static/"):
                 fname = name[len("static/"):]
-                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "ArchivoPoster.woff2", "Thelivu-ml.woff2", "icon.png"):
+                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "SchibstedGrotesk.woff2", "SchibstedGrotesk-ext.woff2", "Thelivu-ml.woff2", "icon.png"):
                     self.send_response(404)
                     self.end_headers()
                     return
@@ -195,7 +195,7 @@ def _make_handler(slides_dir):
             if m:
                 try:
                     from publishing.sharecard import SITE_LINE, render_card
-                    title, label = SITE_LINE, ""
+                    title, label, art = SITE_LINE, "", None
                     if m.group(1) != "site":
                         from publishing.parser import extract_article
                         from shared.db import get_run
@@ -203,7 +203,9 @@ def _make_handler(slides_dir):
                         title = ""
                         if run and run.get("status") == "published" and run.get("draft_text"):
                             title, label = extract_article(run["draft_text"])
-                    data = render_card(title, label) if title else None
+                            from publishing.lightart import art_for
+                            art = art_for(run["id"])
+                    data = render_card(title, label, art) if title else None
                 except Exception as e:
                     log.error("Share card failed for %r: %s", name, e)
                     self.send_response(500)

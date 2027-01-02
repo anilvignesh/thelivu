@@ -19,13 +19,13 @@ _PAGE = """<!DOCTYPE html>
   main.page.wide {{ max-width: 76rem; }}
   .count {{ color: var(--dim); font-family: var(--sans); font-size: 1rem; margin-bottom: .75rem; }}
   ul {{ list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0 2rem; }}
-  li {{ border-top: 2px solid var(--line); padding: .8rem 0; }}
+  li {{ border-top: 1px solid var(--rule); padding: .8rem 0; }}
   li a, li span.n {{ font-family: var(--sans); font-weight: 700; color: var(--fg); text-decoration: none; display: block; }}
   li small {{ display: block; color: var(--dim); font-family: var(--sans); font-size: .95rem; margin-top: .15rem; overflow-wrap: anywhere; }}
   @media (hover: hover) and (pointer: fine) {{ li a:hover {{ text-decoration: underline; }} }}
 </style></head><body>
 {header}
-<div class="band"><h1 class="poster t-m">Where our claims come from</h1>
+<div class="band"><h1 class="t-m">Where our claims come from</h1>
 <p class="lede">These are the public records and news feeds we read. Each story names the ones it used.</p></div>
 <main class="page wide">
 <h2>Public records</h2><p class="count">{n_records} sources read directly: government, audit and court documents.</p>
