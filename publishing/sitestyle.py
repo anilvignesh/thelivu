@@ -43,7 +43,7 @@ def header(links=()):
 
 def footer(links=()):
     extra = "".join(f'<a href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
-    return ('<footer class="foot"><p class="promise">Every claim checked against its sources.</p><nav><a href="/">All stories</a>'
+    return ('<footer class="foot"><p class="promise">Public records, explained, with the sources named.</p><nav><a href="/">All stories</a>'
             f'<a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>')
 
 

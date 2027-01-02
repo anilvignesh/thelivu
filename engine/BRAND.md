@@ -8,8 +8,9 @@ both the method (the receipts) and the goal (understanding).
 *descriptor* instead (see "Reels & sign-off" below); the tagline was tried there
 and cut.
 
-**Descriptor** (the line the brand leads with on-surface): *"Fact-checked stories.
-Every claim checked against its sources."*
+**Descriptor** (the line the brand leads with on-surface): *"Public records, explained,
+with the sources named."* Until 2 January 2027 it was "Fact-checked stories. Every claim checked against its sources.", which
+promised more than we could show.
 
 **About blurb** (also the public statement of stance):
 > Thelivu is explanatory journalism. We take important but under-reported stories —
@@ -160,8 +161,7 @@ Malayalam glyphs, and the system font that does
 `thelivu.reports · sources in bio`.
 
 **The sign-off card** closes every reel: ink ground, the logo mark, and the
-**descriptor** — *"Fact-checked stories. Every claim checked
-against its sources."* Not the tagline.
+**descriptor** — *"Public records, explained, with the sources named."* Not the tagline.
 
 **The sign-off is SILENT.** The story plays in Anil's cloned voice, then the card
 holds ~3s with no speech. Two things were tried and rejected: the cloned TTS
