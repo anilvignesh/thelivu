@@ -125,6 +125,7 @@ def t_story_and_log(get):
     code, log, headers = get("/corrections")
     check("the log serves", code == 200, code)
     check("the log is never cached", headers["Cache-Control"] == "no-cache")
+    check("the log says when it starts", "stories published from 2 January 2027" in log)
     check("the log links the story by its corrected headline",
           f'<a href="{url}">Audit finds 41 wards without a doctor</a>' in log)
     check("the log has the date and the note", date in log and "We reported 14 wards." in log)

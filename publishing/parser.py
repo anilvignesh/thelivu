@@ -204,8 +204,8 @@ FOOTER = (
 # desk, so code states it: writers have published "[Thelivu's corrections line]" and addresses that do not exist.
 # It stops at the sentence's end, a break, or the next part of the footer, so nothing but the contact is replaced.
 _CONTACT_LINE = re.compile(
-    r"([*_]*Spot(?:ted)?\s+an\s+error\?[*_]*\s+We\s+correct\s+openly)[*_]*"
-    r"(?:(?![.!](?:[\s*_]|$)|\s*\||\s*\n\s*\n|\s+Sources?:|\s+Drafted\s+with|[*_]+\s*(?:\n|$))[\s\S]){0,200}[.!]?", re.IGNORECASE)
+    r"([*_]{0,3}Spot(?:ted)?\s{1,9}an\s{1,9}error\?[*_]{0,3}\s{1,9}We\s{1,9}correct\s{1,9}openly)[*_]{0,3}"
+    r"(?:(?![.!](?:[\s*_]|$)|\s{0,9}\||\s{0,9}\n\s{0,9}\n|\s{1,9}Sources?:|\s{1,9}Drafted\s{1,9}with|[*_]{1,3}\s{0,9}(?:\n|$))[\s\S]){0,200}[.!]?", re.IGNORECASE)
 
 
 def prepare_for_publish(md, contact):

@@ -1,5 +1,8 @@
 """Render the public /corrections page: every correction, newest first (CHARTER.md §6).
 
+The log starts with stories published from 2 January 2027. Earlier stories were an alpha version, and some
+were fixed or withdrawn without an entry, so the page says where it starts.
+
 Same look as /sources. A story that has since been pulled keeps its entry, without a link.
 """
 import html
@@ -12,7 +15,7 @@ _PAGE = """<!DOCTYPE html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corrections &mdash; Thelivu</title>
 <link rel="icon" type="image/png" href="/static/icon.png">
-<meta name="description" content="Every correction Thelivu has made to a published story.">
+<meta name="description" content="Corrections Thelivu has made to stories published from 2 January 2027.">
 <style>
 {base_css}
   body {{ max-width: 56rem; margin: 0 auto; padding: 1.75rem 1.25rem 3.5rem; }}
@@ -30,7 +33,7 @@ _PAGE = """<!DOCTYPE html>
 </style></head><body>
 {header}
 <h1>Corrections</h1>
-<p class="lede">We fix errors promptly, visibly, and on the story itself, and never quietly delete them. Every correction is listed here, newest first. Spotted an error? Tell us: {contact}.</p>
+<p class="lede">For stories published from 2 January 2027, we fix errors promptly, visibly, and on the story itself, and never quietly delete them. Every correction to those stories is listed here, newest first. Spotted an error? Tell us: {contact}.</p>
 <ul>{entries}</ul>
 <a class="back" href="/">&larr; Latest stories</a>
 </body></html>
