@@ -13,6 +13,9 @@ __pycache__/
 *.pyc
 venv/
 
+# Railway SDK, installed only to run `railway config` (ops/railway/README.md)
+node_modules/
+
 # Local render test output
 publishing/slides_out/
 
