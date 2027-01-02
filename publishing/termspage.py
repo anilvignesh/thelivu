@@ -23,7 +23,7 @@ _PAGE = """<!DOCTYPE html>
 </head>
 <body>
 {header}
-<div class="band"><h1 class="poster t-l">Terms</h1><p class="lede">Last updated {updated}.</p></div>
+<div class="band"><h1 class="t-m">Terms</h1><p class="lede">Last updated {updated}.</p></div>
 <main class="page">
 
 <p>These terms cover use of Thelivu ("we", "the site") — an independent,

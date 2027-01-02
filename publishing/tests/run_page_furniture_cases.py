@@ -137,9 +137,14 @@ def t_bold_look():
     from publishing.sharecard import render_card
     print("\ndrawn covers and cards:")
     for title in ("Ok", "The ₹2,033 crore seizure", "Word " * 60, "Ünusual ŵords"):
-        cover, card = Image.open(io.BytesIO(render_cover(title, 7))), Image.open(io.BytesIO(render_card(title, "Confirmed")))
+        cover, card = Image.open(io.BytesIO(render_cover(title))), Image.open(io.BytesIO(render_card(title, "Confirmed")))
         check(f"{title[:20]!r} draws at the right size", cover.size == (1080, 1920) and card.size == (1200, 630))
-
+    from publishing.lightart import ART, svg
+    for run, art in ART.items():
+        check(f"the drawing for story {run} draws everywhere", svg(art).startswith("<svg") and len(render_cover("Ok", art)) and len(render_card("Ok", "Confirmed", art)))
+        if art.tall:
+            check(f"and is the same share in both shapes", sum(on for on, _ in art.shapes) == sum(on for on, _ in art.tall.shapes) and len(art.shapes) == len(art.tall.shapes))
+    check("story 601 has 52 lights on and 48 off", [sum(on for on, _ in ART[601].shapes), len(ART[601].shapes)] == [52, 100])
 
     from publishing.sharecard import SITE_LINE, face_for
     for title in ("തെളിവ് news", "കേരളം", "मुंबई", "Floods 🚨 again"):

@@ -1,9 +1,8 @@
-"""Shared look for the public pages: the bold system Vignesh chose on 2 January 2027 (docs in engine/BRAND.md).
+"""Shared look for the public pages: "Light", chosen by Vignesh on 2 January 2027 for Thelivu 1.0 (rules in engine/BRAND.md).
 
-Flat fields of marigold, ink and white, edge to edge. Archivo Poster (Archivo at its narrowest and heaviest) for headlines, Archivo
-for everything else we say, Charter only for a source's own words. Red always means missing, late or lost, and nothing else, so no
-status or link is ever red. Status is a word in a box: filled = Confirmed, outlined = Developing, dashed = Contested.
-Motion is press feedback only. Fonts are same-origin subsets in publishing/static/ (SIL OFL), no third-party host.
+The evidence is lit and the rest is dark. Lamp yellow marks what is there; a hollow outline marks what is missing, and nothing else is
+drawn hollow. Headers and the front page are Night for everyone; the text of a story is white paper in light mode and Night in dark.
+Status is a word: filled = Confirmed, outlined = Developing or Contested. Fonts are same-origin subsets (SIL OFL), no third-party host.
 """
 import html
 
@@ -38,7 +37,7 @@ def header(links=()):
     """The bar on every page. `links`: extra (name, url) pairs after our own."""
     extra = "".join(f'<a href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
     return ('<header class="top"><a class="logo" href="/" aria-label="Thelivu, front page"><span class="ml" lang="ml">തെളിവ്</span>'
-            f'<span>Thelivu</span></a><nav><a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}</nav></header>')
+            f'<span class="en">Thelivu</span></a><nav><a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}</nav></header>')
 
 
 def footer(links=()):
@@ -47,7 +46,7 @@ def footer(links=()):
             f'<a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>')
 
 
-ICON = '<link rel="icon" type="image/png" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png">'
+ICON = '<meta name="theme-color" content="#07080B"><link rel="icon" type="image/png" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png">'
 
 
 def share_tags(base_url, image="share/site.png"):
@@ -60,68 +59,82 @@ def share_tags(base_url, image="share/site.png"):
 
 
 BASE_CSS = """
-  @font-face { font-family: 'Archivo'; src: url('/static/Archivo.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
-  @font-face { font-family: 'Archivo Poster'; src: url('/static/ArchivoPoster.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+  @font-face { font-family: 'Schibsted'; src: url('/static/SchibstedGrotesk.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: 'Schibsted'; src: url('/static/SchibstedGrotesk-ext.woff2') format('woff2'); font-weight: 400 900; font-display: swap;
+    unicode-range: U+0100-017F, U+20B9; }
   @font-face { font-family: 'Thelivu ml'; src: url('/static/Thelivu-ml.woff2') format('woff2'); font-weight: 800; font-display: swap; }
   :root {
     color-scheme: light dark;
-    --ink: #14110B; --gold: #FFB612; --red: #C9231A;
-    --bg: #FFFFFF; --fg: #14110B; --dim: #575145; --line: #14110B; --accent: #14110B; --on-accent: #FFB612;
-    --sans: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
-    --poster: 'Archivo Poster', 'Arial Narrow', 'Archivo', Arial, sans-serif;
-    --serif: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif;
-    --gutter: clamp(1rem, 3.2vw, 3rem);
+    --night: #07080B; --lamp: #FFE08A; --mist: #C5C9D3; --haze: #9AA0AD; --off: #6B7489;
+    --bg: #FFFFFF; --fg: #07080B; --dim: #4B505C; --line: #07080B; --rule: #C9CCD4; --link: #07080B;
+    --sans: 'Schibsted', 'Anek Malayalam', 'Noto Sans Malayalam', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+    --gutter: clamp(1.1rem, 4vw, 4rem);
     --ease-out: cubic-bezier(.23, 1, .32, 1);
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #211D14; --fg: #FFFFFF; --dim: #C9C2B2; --line: #5E5643; --accent: #FFB612; --on-accent: #14110B; }
+    :root { --bg: #07080B; --fg: #E6E8EE; --dim: #9AA0AD; --line: #C5C9D3; --rule: #2B2F3A; --link: #FFE08A; }
   }
+  /* Night for everyone, whatever the mode */
+  .night, body.night { --bg: #07080B; --fg: #FFFFFF; --dim: #9AA0AD; --line: #C5C9D3; --rule: #2B2F3A; --link: #FFE08A; background: var(--night); color: #FFFFFF; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+  html { background: var(--night); -webkit-text-size-adjust: 100%; }
   body { background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.5; text-rendering: optimizeLegibility;
     min-height: 100vh; display: flex; flex-direction: column; }
-  h1, h2, h3, h4 { font-family: var(--sans); font-weight: 800; text-wrap: balance; overflow-wrap: break-word; }
+  h1, h2, h3, h4 { font-weight: 800; letter-spacing: -.03em; line-height: 1.02; text-wrap: balance; overflow-wrap: break-word; }
   p, li { text-wrap: pretty; }
-  a { color: inherit; text-underline-offset: .2em; }
+  a { color: inherit; text-decoration-color: var(--link); text-decoration-thickness: 2px; text-underline-offset: .2em; }
 
-  /* headlines and giant figures */
-  .poster { font-family: var(--poster); font-weight: 900; line-height: .92; word-spacing: .07em; letter-spacing: 0; text-wrap: balance; }
-  .t-l { font-size: clamp(3.4rem, 10.4vw, 8.9rem); }
-  .t-m { font-size: clamp(2.9rem, 8vw, 6.6rem); }
-  .t-s { font-size: clamp(2.3rem, 5.6vw, 4.6rem); line-height: .96; }
+  .t-l { font-size: clamp(3rem, 9vw, 7.6rem); letter-spacing: -.035em; line-height: .95; }
+  .t-m { font-size: clamp(2.5rem, 6.9vw, 5.7rem); letter-spacing: -.035em; line-height: .97; }
+  .t-s { font-size: clamp(2rem, 4.7vw, 3.9rem); line-height: 1; }
 
-  header.top { background: var(--ink); color: var(--gold); display: flex; flex-wrap: wrap; align-items: center;
-    justify-content: space-between; gap: 0 1.5rem; padding: .6rem var(--gutter); }
-  .logo { display: flex; align-items: baseline; gap: .7rem; min-height: 44px; font-weight: 800; font-size: 1.2rem; text-decoration: none; }
+  header.top { background: var(--night); color: #FFFFFF; display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: 0 1.5rem; padding: .9rem var(--gutter) .5rem; }
+  .logo { display: flex; align-items: baseline; gap: .7rem; min-height: 44px; text-decoration: none; }
   .logo .ml { font-family: 'Thelivu ml', 'Noto Sans Malayalam', 'Manjari', 'Malayalam MN', 'Nirmala UI', var(--sans); font-weight: 800;
-    font-size: 2.2rem; line-height: 1.25; }
-  header.top nav, .foot nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; font-weight: 700; }
-  header.top nav a, .foot nav a { padding: .6rem 0; }
+    font-size: clamp(2.6rem, 5vw, 3.4rem); line-height: 1.2; color: var(--lamp); }
+  .logo .en { font-weight: 600; color: var(--mist); }
+  header.top nav, .foot nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; font-weight: 600; color: var(--mist); }
+  header.top nav a, .foot nav a { padding: .6rem 0; text-decoration-color: transparent; }
+  header.top nav a:hover, .foot nav a:hover { color: #FFFFFF; text-decoration-color: var(--lamp); }
   header.top nav { gap: 0 clamp(.7rem, 3.4vw, 1.4rem); font-size: clamp(.88rem, 3.7vw, 1rem); }   /* four links on one line on a phone */
-  .foot { margin-top: auto; background: var(--ink); color: #FFFFFF; padding: 2.5rem var(--gutter) 2rem; }
-  .foot .promise { font-family: var(--poster); font-weight: 900; font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: .95; word-spacing: .07em;
-    color: var(--gold); max-width: 12em; margin-bottom: 1.2rem; text-wrap: balance; }
+  .foot { margin-top: auto; background: var(--night); color: #FFFFFF; padding: clamp(3rem, 7vw, 6rem) var(--gutter) 2rem; }
+  .foot .promise { font-weight: 800; font-size: clamp(1.9rem, 4.4vw, 3.4rem); line-height: 1; letter-spacing: -.03em; max-width: 13em;
+    margin-bottom: 1.6rem; text-wrap: balance; }
 
-  /* a plain page: gold title band, then one column */
-  .band { --chip: var(--ink); --chip-text: var(--gold); background: var(--gold); color: var(--ink); padding: clamp(1.75rem, 4vw, 3.5rem) var(--gutter); }
-  .band .lede { font-size: 1.2rem; line-height: 1.45; max-width: 42rem; margin-top: 1.1rem; }
-  main.page { width: 100%; max-width: 46rem; margin: 0 auto; padding: 2.5rem var(--gutter) 4rem; font-size: 1.08rem; line-height: 1.6; }
-  main.page h2 { font-family: var(--poster); font-weight: 900; font-size: clamp(1.9rem, 4vw, 2.5rem); line-height: 1; word-spacing: .07em; margin: 2.4rem 0 .8rem; }
+  /* the dark head of a page, then one column */
+  .band { background: var(--night); color: #FFFFFF; padding: clamp(1.5rem, 4vw, 3.5rem) var(--gutter) clamp(2rem, 4.5vw, 4rem); }
+  .band h1 { max-width: 14em; }
+  .band .lede { font-size: 1.2rem; line-height: 1.5; max-width: 42rem; margin-top: 1.1rem; color: var(--mist); }
+  /* one pool of light behind the first line of a headline that has no drawing */
+  .pool { position: relative; isolation: isolate; }
+  .pool::before { content: ''; position: absolute; z-index: -1; left: -14%; top: -1.1em; width: min(118%, 15em); height: 3.1em; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(255, 224, 138, .36), rgba(255, 224, 138, .13) 52%, transparent); }
+  main.page { width: 100%; max-width: 46rem; margin: 0 auto; padding: 2.5rem var(--gutter) 4rem; font-size: 1.125rem; line-height: 1.65; }
+  main.page h2 { font-size: clamp(1.6rem, 3.4vw, 2.1rem); line-height: 1.1; margin: 2.6rem 0 .8rem; }
   main.page > p, main.page > ul { margin-bottom: 1rem; }
 
-  /* status and date: a word in a box, never an emoji and never red */
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; }
-  .status { font-size: .95rem; font-weight: 800; padding: .15rem .55rem; line-height: 1.3; border: 2px solid currentColor; }
-  .status.confirmed { background: var(--chip, var(--fg)); border-color: var(--chip, var(--fg)); color: var(--chip-text, var(--bg)); }
-  .status.contested { border-style: dashed; }
-  .when { font-size: .95rem; }
+  /* drawings: lit = there, hollow = missing */
+  .art { display: block; width: 100%; height: auto; overflow: visible; }
+  .art .on { fill: var(--lamp); filter: drop-shadow(0 0 14px rgba(255, 224, 138, .34)); }
+  .art .off { fill: var(--night); stroke: var(--off); stroke-width: 2.5; }
+  .art-note { color: var(--haze); font-size: .95rem; line-height: 1.45; max-width: 42rem; margin: 1rem 0 clamp(1.6rem, 3.4vw, 3rem); }
+  .art:has(+ .art-note) { margin-bottom: 0 !important; }
 
-  a.story, a.hero, .logo { transition: transform 160ms var(--ease-out); }
-  a.story:active, a.hero:active { transform: scale(.99); }
-  ::selection { background: var(--gold); color: var(--ink); }
-  html { accent-color: var(--accent); caret-color: var(--accent); scrollbar-color: var(--dim) var(--bg); }
-  a:focus-visible, button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+  .status { font-size: .95rem; font-weight: 600; padding: .12rem .55rem; line-height: 1.35; border: 1.5px solid currentColor; }
+  .status.confirmed { background: var(--mist); border-color: var(--mist); color: var(--night); }
+  .when { font-size: .95rem; color: var(--haze); }
+  .band .status, .night .status { color: var(--mist); }
+  .band .status.confirmed, .night .status.confirmed { color: var(--night); }
+
+  .logo { transition: opacity 160ms var(--ease-out); }
+  ::selection { background: var(--lamp); color: var(--night); }
+  html { accent-color: var(--link); caret-color: var(--link); scrollbar-color: var(--dim) var(--bg); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--link); outline-offset: 4px; }
+  .top a:focus-visible, .band a:focus-visible, .foot a:focus-visible { outline-color: var(--lamp); }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-delay: 0s !important; }
   }
+  @media (forced-colors: active) { .art .on { fill: CanvasText; } .art .off { fill: Canvas; stroke: CanvasText; } .pool::before { display: none; } }
 """

@@ -1,18 +1,16 @@
-"""Render the public homepage: flat blocks of colour, each led by the story's own figure or headline.
+"""Render the public homepage in the Light look: a dark page where the evidence is lit.
 
-The lead fills a marigold panel, with its reel beside it when there is one. Every other story is a block in the grid below. When a
-headline itself holds a telling figure ("1,24,587 tonnes", "₹2,033 crore"), that figure is set giant above the headline; it is only
-ever lifted from the headline printed right under it, so a number never stands without its words.
+The lead is the newest story, large, with its drawing (publishing/lightart.py) or its reel. Below it every story is one row, and the
+light moves down the page with the reader: the row under the pointer, or in the middle of a phone, is lit and the others wait in grey.
+When a headline holds a telling figure, the figure stands large beside it; it is only ever lifted from the headline next to it.
 
-This is the real homepage for organic/direct visitors and shared article links. `/bio` (publishing/biopage.py) keeps serving the
-minimal link list Instagram's in-app browser opens from the bio tap. See docs/homepage-feed.md.
-
-Everything is visible and readable with no JS; reel previews autoplay (muted, in place) only if IntersectionObserver is available.
+Everything is visible and readable with no JS. `/bio` (publishing/biopage.py) stays the link list Instagram opens. See docs/homepage-feed.md.
 """
 import html
 import re
 
 from publishing.articlepage import make_slug
+from publishing.lightart import art_for, svg
 from publishing.parser import parse_article, prepare_for_publish, strip_inline
 from publishing.sitestyle import BASE_CSS, footer, header, nice_date, share_tags, status_block, title_size
 
@@ -36,74 +34,82 @@ _PAGE = """<!DOCTYPE html>
 {share}
 <style>
 {base_css}
-  a.story, a.hero {{ display: block; text-decoration: none; }}
-  .figure {{ display: block; font-family: var(--poster); font-weight: 900; line-height: .8; white-space: nowrap; letter-spacing: -.01em; --size: 7rem; font-size: 3.4rem; }}
-  /* as large as the block allows: --w is the figure's own width in ems (see _figure_html) */
-  @supports (width: 1cqw) {{ .hero-body, a.story {{ container-type: inline-size; }} .figure {{ font-size: min(var(--size), calc(100cqw / var(--w))); }} }}
-  .figure small {{ font-size: .36em; word-spacing: .05em; margin-left: .18em; letter-spacing: 0; }}
+  a.story, a.hero {{ display: block; text-decoration: none; color: inherit; }}
 
   /* the lead */
-  .hero {{ --chip: var(--ink); --chip-text: var(--gold); background: var(--gold); color: var(--ink); padding: clamp(1.5rem, 3.4vw, 3.25rem) var(--gutter) clamp(2rem, 4vw, 3.5rem); }}
-  .hero .figure {{ --size: min(21rem, 40vh); margin-bottom: .2em; }}
-  .hero h2 {{ max-width: 11em; }}
-  .hero .figure + h2 {{ font-size: clamp(2.3rem, 5.6vw, 4.6rem); }}
-  .hero p.hook {{ font-size: clamp(1.15rem, 1.7vw, 1.4rem); line-height: 1.4; max-width: 44rem; margin: 1.3rem 0 1.1rem; }}
-  .go {{ display: inline-block; margin-top: 1.3rem; background: var(--ink); color: var(--gold); font-weight: 800; font-size: 1.1rem; padding: .85rem 1.35rem; }}
-  .hero.with-media {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 23rem); gap: clamp(1.5rem, 3.5vw, 3.5rem); align-items: center; }}
-  .hero.with-media h2 {{ font-size: clamp(2.6rem, 6vw, 5.4rem); }}
-  .hero.with-media h2.t-s, .hero.with-media .figure + h2 {{ font-size: clamp(2.2rem, 4.2vw, 3.7rem); }}
-  .hero-media-wrap {{ background: var(--ink); overflow: hidden; aspect-ratio: 9 / 14; }}
+  .hero {{ padding: clamp(1rem, 2.4vw, 2rem) var(--gutter) clamp(3rem, 6vw, 5.5rem); }}
+  .hero .art {{ max-height: 46vh; margin-bottom: clamp(1.6rem, 3.4vw, 3rem); }}
+  .hero .art.on-side {{ margin: 0; }}
+  .hero h2 {{ max-width: 13em; }}
+  .hero p.hook {{ font-size: clamp(1.15rem, 1.7vw, 1.4rem); line-height: 1.45; max-width: 42rem; margin: 1.4rem 0 1.2rem; color: var(--mist); }}
+  .go {{ display: inline-block; margin-top: 1.5rem; color: #FFFFFF; font-weight: 600; font-size: 1.15rem; text-decoration: underline; text-decoration-color: var(--lamp);
+    text-decoration-thickness: 2px; text-underline-offset: .35em; }}
+  .hero.with-media {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; }}
+  .hero.with-media h2 {{ font-size: clamp(2.4rem, 5.4vw, 4.8rem); }}
+  .hero-media-wrap {{ background: #000; overflow: hidden; aspect-ratio: 9 / 16; }}
   .hero-media {{ display: block; width: 100%; height: 100%; object-fit: cover; }}
+  /* the lights that are missing start lit, then go out one after another; without motion they are simply out */
+  @media (prefers-reduced-motion: no-preference) {{
+    .hero .art .off {{ animation: go-out 420ms var(--ease-out) backwards; animation-delay: calc(500ms + var(--i) * 30ms); }}
+    @keyframes go-out {{ from {{ fill: var(--lamp); stroke: var(--lamp); }} }}
+  }}
 
-  /* the blocks */
-  .bar {{ background: var(--ink); color: #FFFFFF; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: .75rem 2rem; padding: 1.1rem var(--gutter); }}
-  .bar h2 {{ font-family: var(--poster); font-weight: 900; font-size: 2.1rem; line-height: 1; }}
-  .filters {{ display: flex; gap: .5rem; flex-wrap: wrap; }}
+  /* the rows */
+  .bar {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 2rem; padding: 1.1rem var(--gutter); }}
+  .bar h2 {{ font-size: clamp(1.5rem, 2.6vw, 2rem); }}
+  .filters {{ display: flex; gap: .3rem 1.4rem; flex-wrap: wrap; }}
   .filters[hidden] {{ display: none; }}
-  .chip {{ font: 700 1rem var(--sans); min-height: 44px; padding: 0 .95rem; border: 2px solid #FFFFFF; background: transparent; color: #FFFFFF; cursor: pointer; }}
-  .chip .n {{ margin-left: .4rem; font-weight: 400; }}
-  .chip[aria-pressed="true"] {{ background: var(--gold); border-color: var(--gold); color: var(--ink); }}
-  .feed {{ display: grid; background: var(--bg); }}
-  a.story {{ --tile: var(--bg); background: var(--tile); color: var(--fg); padding: clamp(1.5rem, 2.4vw, 2.25rem) var(--gutter); display: flex; flex-direction: column;
-    gap: 1rem; box-shadow: 0 0 0 1px var(--line); min-width: 0; }}
+  .chip {{ font: 600 1rem var(--sans); min-height: 44px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--haze); cursor: pointer; }}
+  .chip .n {{ margin-left: .35rem; font-weight: 400; }}
+  .chip:hover {{ color: #FFFFFF; }}
+  .chip[aria-pressed="true"] {{ color: #FFFFFF; border-bottom-color: var(--lamp); }}
+  .feed {{ border-bottom: 1px solid var(--rule); }}
+  a.story {{ position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); column-gap: clamp(2rem, 6vw, 7rem); align-items: center;
+    padding: clamp(2rem, 3.6vw, 3.4rem) var(--gutter); border-top: 1px solid var(--rule); overflow: hidden; }}
   a.story[hidden] {{ display: none; }}
-  /* Two cycles, so that no block touches one of its own colour: three colours for one, two or four columns; white, ink, gold, ink for three. */
-  @media (min-width: 46rem) {{ .feed {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
-  @media (min-width: 72rem) and (max-width: 119.99rem) {{
-    .feed {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
-    .story:nth-child(2n) {{ --tile: var(--ink); --fig: var(--gold); --chip: #FFFFFF; --chip-text: var(--ink); color: #FFFFFF; }}
-    .story:nth-child(4n + 3) {{ --tile: var(--gold); --chip: var(--ink); --chip-text: var(--gold); color: var(--ink); }}
-  }}
-  @media (min-width: 120rem) {{ .feed {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }} }}
-  @media (max-width: 71.99rem), (min-width: 120rem) {{
-    .story:nth-child(3n + 2) {{ --tile: var(--ink); --fig: var(--gold); --chip: #FFFFFF; --chip-text: var(--ink); color: #FFFFFF; }}
-    .story:nth-child(3n) {{ --tile: var(--gold); --chip: var(--ink); --chip-text: var(--gold); color: var(--ink); }}
-  }}
-  .story .figure {{ color: var(--fig, inherit); }}
-  .story h3 {{ font-family: var(--poster); font-weight: 900; font-size: 2.75rem; line-height: .95; word-spacing: .07em; }}
-  .story h3.t-m {{ font-size: 2.35rem; }}
-  .story h3.t-s, .story .figure + h3 {{ font-size: 1.95rem; line-height: 1; }}
-  .story p.hook {{ font-size: 1.05rem; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }}
-  .story .meta {{ margin-top: auto; }}
-  @media (hover: hover) and (pointer: fine) {{
-    a.story:hover h3, a.hero:hover h2 {{ text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .1em; }}
-  }}
-  @media (max-width: 40rem) {{ .hero .figure {{ --w: var(--n) !important; --size: 11rem; }} .hero .figure small {{ display: block; margin: .3em 0 0; }} }}
-  @media (max-width: 52rem) {{ .hero.with-media {{ grid-template-columns: 1fr; }} .hero-media-wrap {{ max-width: 26rem; }} }}
+  .story > * {{ position: relative; }}
+  .story h3 {{ font-size: clamp(2.1rem, 3.9vw, 3.6rem); line-height: 1; }}
+  .story h3.t-m {{ font-size: clamp(1.9rem, 3.3vw, 3rem); }}
+  .story h3.t-s {{ font-size: clamp(1.6rem, 2.5vw, 2.25rem); line-height: 1.06; }}
+  .story p.hook {{ font-size: 1.08rem; line-height: 1.5; color: var(--mist); max-width: 38rem; margin: 1rem 0 1.1rem; }}
+  .story.plain {{ grid-template-columns: minmax(0, 1fr); padding-block: clamp(1.8rem, 2.8vw, 2.6rem); }}   /* nothing to draw: the headline takes the full width */
+  .story.plain h3 {{ max-width: 24em; }}
+  .story .side {{ min-width: 0; }}
+  .story .side .art {{ max-height: 15rem; }}
+  .figure {{ display: block; font-weight: 800; letter-spacing: -.045em; line-height: .9; white-space: nowrap; container-type: inline-size; }}
+  .figure b {{ font-weight: 800; display: block; font-size: 4.5rem; }}
+  @supports (width: 1cqw) {{ .figure b {{ font-size: min(8rem, calc(100cqw / var(--w))); }} }}
+  .figure small {{ display: block; font-size: clamp(1.4rem, 2.4vw, 2rem); letter-spacing: -.02em; margin-top: .25em; }}
 
-  .pager {{ display: flex; justify-content: center; gap: 1rem; padding: 2rem var(--gutter); }}
-  .pager a, .backlink {{ display: inline-block; font-weight: 800; padding: .8rem 1.3rem; border: 2px solid currentColor; text-decoration: none; }}
+  /* the lamp: lit rows are white with a pool of light, the others wait in grey */
+  a.story::before {{ content: ''; position: absolute; left: -12%; top: 50%; width: min(64rem, 92%); height: 26rem; margin-top: -13rem; opacity: 0; transition: opacity 420ms var(--ease-out);
+    background: radial-gradient(closest-side, rgba(255, 224, 138, .2), rgba(255, 224, 138, .07) 55%, transparent); pointer-events: none; }}
+  .lamp .story h3, .lamp .figure {{ color: var(--haze); transition: color 320ms var(--ease-out); }}
+  .lamp .story .art .on {{ opacity: .42; transition: opacity 320ms var(--ease-out); }}
+  .lamp .story.lit h3, .lamp .story.lit .figure, .story:focus-visible h3, .lamp .story:focus-visible .figure {{ color: #FFFFFF; }}
+  .lamp .story.lit .art .on, .lamp .story:focus-visible .art .on {{ opacity: 1; }}
+  .lamp .story.lit::before, .story:focus-visible::before {{ opacity: 1; }}
+  a.story:focus-visible {{ outline-offset: -6px; }}
+  @media (forced-colors: active) {{ .lamp .story h3, .lamp .figure {{ color: CanvasText; }} a.story::before {{ display: none; }} }}
+
+  @media (max-width: 52rem) {{
+    .hero.with-media {{ grid-template-columns: 1fr; }} .hero-media-wrap {{ max-width: 24rem; }}
+    a.story {{ grid-template-columns: minmax(0, 1fr); row-gap: 1.6rem; }}
+    .story .side {{ order: -1; max-width: 22rem; }}
+    .figure b {{ font-size: clamp(3.4rem, 17vw, 5.5rem) !important; }}
+  }}
+
+  .pager {{ display: flex; justify-content: center; gap: 2rem; padding: 2rem var(--gutter); }}
+  .pager a, .backlink {{ display: inline-block; font-weight: 600; padding: .8rem 0; }}
   .pager a[hidden] {{ display: none; }}
-  .backlink {{ padding: .5rem 1rem; }}
   .sentinel {{ height: 3rem; }}
-  .sentinel.loading {{ background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 50% / 40% 3px no-repeat; animation: sweep 1s linear infinite; }}
+  .sentinel.loading {{ background: linear-gradient(90deg, transparent, var(--lamp), transparent) 0 50% / 40% 2px no-repeat; animation: sweep 1s linear infinite; }}
   @keyframes sweep {{ from {{ background-position: -40% 50%; }} to {{ background-position: 140% 50%; }} }}
-  .end {{ text-align: center; padding: 2rem var(--gutter); font-weight: 700; }}
+  .end {{ text-align: center; padding: 2rem var(--gutter); color: var(--haze); }}
   .empty {{ padding: 4rem var(--gutter); font-size: 1.2rem; }}
 </style>
 </head>
-<body>
+<body class="night">
 {masthead}
 {body}
 {footer}
@@ -165,6 +171,33 @@ _PAGE = """<!DOCTYPE html>
       }});
     }});
   }}
+  /* carry the lamp: to the row under the pointer, else to the row nearest the middle of the screen */
+  if (feed) {{
+    document.body.classList.add('lamp');
+    var held = null, queued = false;
+    var light = function(st) {{ var was = feed.querySelector('.lit'); if (was !== st) {{ if (was) was.classList.remove('lit'); if (st) st.classList.add('lit'); }} }};
+    var nearest = function() {{
+      queued = false;
+      if (held && held.isConnected && !held.hidden) return light(held);
+      var mid = innerHeight / 2, best = null, gap = 1e9;
+      feed.querySelectorAll('.story:not([hidden])').forEach(function(st) {{
+        var r = st.getBoundingClientRect(), d = r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0;
+        if (d < gap) {{ gap = d; best = st; }}
+      }});
+      /* one light at a time: while the lead's drawing still holds the middle of the screen, no row is lit */
+      var lead = document.querySelector('.hero');
+      light(lead && lead.getBoundingClientRect().bottom > mid ? null : best);
+    }};
+    var soon = function() {{ if (!queued) {{ queued = true; requestAnimationFrame(nearest); }} }};
+    addEventListener('scroll', soon, {{passive: true}}); addEventListener('resize', soon);
+    if (matchMedia('(hover: hover)').matches) {{
+      feed.addEventListener('pointerover', function(e) {{ held = e.target.closest('.story'); soon(); }});
+      feed.addEventListener('pointerleave', function() {{ held = null; soon(); }});
+    }}
+    if (fl) fl.addEventListener('click', soon);
+    nearest();
+  }}
+
   var vids = document.querySelectorAll('video.hero-media');
   if (!vids.length || !('IntersectionObserver' in window)) return;
   var io = new IntersectionObserver(function(entries) {{
@@ -233,11 +266,10 @@ def _figure_html(title):
     if not found:
         return ""
     number, unit = found
-    # widths in ems, measured on Archivo Poster; the small unit is set at .36em
-    n = sum({",": .17, ".": .2, "%": .72, "₹": .5}.get(c, .44) for c in number)
-    w = n + (len(unit) * .17 + .2 if unit else 0)
-    # the headline underneath says the same number, so screen readers skip this one
-    return f'<span class="figure" style="--w:{w:.2f};--n:{n:.2f}" aria-hidden="true">{_esc(number)}' + (f"<small>{_esc(unit)}</small>" if unit else "") + "</span>"
+    # width in ems, measured on Schibsted Grotesk 800 at the page's letter spacing
+    w = sum({",": .24, ".": .24, "%": .86, "₹": .6}.get(c, .58) for c in number)
+    # the headline beside it says the same number, so screen readers skip this one
+    return f'<span class="figure" aria-hidden="true"><b style="--w:{w:.2f}">{_esc(number)}</b>' + (f"<small>{_esc(unit)}</small>" if unit else "") + "</span>"
 
 
 def _hero_html(item, contact_handle):
@@ -249,10 +281,11 @@ def _hero_html(item, contact_handle):
     if item.get("reel_id"):   # the moving reel only: older stills were cut from the blank opening frame
         media = ('<div class="hero-media-wrap"><video class="hero-media" muted loop playsinline autoplay preload="metadata">'
                  f'<source src="/reel/{item["reel_id"]}.mp4#t=0.1" type="video/mp4"></video></div>')
+    art = None if media else art_for(item.get("id"))
+    note = f'<p class="art-note">{_esc(art.note)}</p>' if art and art.note else ""
     return (
-        f'<a class="hero{" with-media" if media else ""}" href="/a/{slug}">'
-        f'<div class="hero-body">{_figure_html(article.title)}'
-        f'<h2 class="poster {title_size(article.title)}">{_esc(article.title)}</h2>'
+        f'<a class="hero{" with-media" if media else ""}" href="/a/{slug}">{svg(art) + note if art else ""}'
+        f'<div class="hero-body"><h2 class="{title_size(article.title)}{"" if art or media else " pool"}">{_esc(article.title)}</h2>'
         f'<p class="hook">{_esc(_summary(article))}</p>'
         f'<p class="meta">{status_block(article.confidence_label, date)}</p>'
         f'<span class="go">Read the evidence</span>'
@@ -261,7 +294,7 @@ def _hero_html(item, contact_handle):
 
 
 def _story_html(item, contact_handle):
-    """One block of the grid, or None on a
+    """One row of the list, or None on a
     parse failure (skipped, not fatal — see _parsed)."""
     parsed = _parsed(item, contact_handle)
     if not parsed:
@@ -270,11 +303,14 @@ def _story_html(item, contact_handle):
     tier = _CONF_TIER.get(article.confidence_label.lower(), "standard")
     reel = '<span class="when">With video</span>' if item.get("reel_id") else ""   # a poster outlives its video
     meta = f'<p class="meta">{status_block(article.confidence_label, date)}{reel}</p>'
-    heading = f'{_figure_html(article.title)}<h3 class="{title_size(article.title)}">{_esc(article.title)}</h3>'
+    heading = f'<h3 class="{title_size(article.title)}">{_esc(article.title)}</h3>'
     hook = f'<p class="hook">{_esc(_summary(article))}</p>' if tier != "compact" else ""
+    art = art_for(item.get("id"))
+    side = svg(art) if art else _figure_html(article.title)
 
     status = _esc(article.confidence_label.lower(), True)
-    return f'<a class="story {tier}" data-status="{status}" href="/a/{slug}">{heading}{hook}{meta}</a>'
+    return (f'<a class="story {tier}{"" if side else " plain"}" data-status="{status}" href="/a/{slug}"><div class="words">{heading}{hook}{meta}</div>'
+            + (f'<div class="side">{side}</div>' if side else "") + '</a>')
 
 
 def _first_titled_index(items, contact_handle):
@@ -320,7 +356,7 @@ def _filters(items, contact_handle):
 
 def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, socials=(), base_url="", beta_url=""):
     """items: rows from shared.db.get_feed_items(), newest first. The newest one with a usable title is the
-    lead; the rest are blocks in the grid. beta_url: where the stories from before 1.0 live, once it has launched."""
+    lead; the rest are rows below it. beta_url: where the stories from before 1.0 live, once it has launched."""
     beta = f'<div class="bar"><h2>Before 1.0</h2><a class="backlink" href="{_esc(beta_url, True)}">Our first stories, in the beta</a></div>' if beta_url else ""
 
     def out(body):

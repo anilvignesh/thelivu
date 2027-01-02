@@ -19,7 +19,7 @@ _PAGE = """<!DOCTYPE html>
 <style>
 {base_css}
   ul {{ list-style: none; }}
-  li {{ border-top: 2px solid var(--line); padding: 1.1rem 0; }}
+  li {{ border-top: 1px solid var(--rule); padding: 1.1rem 0; }}
   li .when {{ font-family: var(--sans); }}
   main.page li h2 {{ font-family: var(--sans); font-weight: 800; font-size: 1.3rem; line-height: 1.25; margin: .2rem 0 .4rem; word-spacing: 0; }}
   h2 a {{ text-decoration: none; }}
@@ -28,7 +28,7 @@ _PAGE = """<!DOCTYPE html>
   @media (hover: hover) and (pointer: fine) {{ h2 a:hover {{ text-decoration: underline; }} }}
 </style></head><body>
 {header}
-<div class="band"><h1 class="poster t-m">Corrections</h1>
+<div class="band"><h1 class="t-m">Corrections</h1>
 <p class="lede">For stories published from 2 January 2027, we fix errors promptly, visibly, and on the story itself, and never quietly delete them. Every correction to those stories is listed here, newest first. Spotted an error? Tell us: {contact}.</p></div>
 <main class="page">
 <ul>{entries}</ul>

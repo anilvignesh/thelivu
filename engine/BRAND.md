@@ -39,13 +39,17 @@ label.
 
 ## Visual identity — "The Dossier"
 
-**The bold look (chosen by the owner, 2 January 2027)** covers the website, link previews, reel covers and new reels.
+**Light (chosen by the owner for Thelivu 1.0, 2 January 2027)** covers the website, link previews and reel covers, and replaces the marigold look.
 The case-file direction below now applies only to carousel slides and older reels.
 
-- Flat fields, edge to edge: marigold `#FFB612`, ink `#14110B`, white `#FFFFFF`. No textures, shadows or invented documents.
-- Red `#C9231A` with diagonal `#A91910` stripes means missing, late or lost, and nothing else.
-- Headlines and giant figures: Archivo at width 62, weight 900. Other text: Archivo. Charter only for a source's own words.
-- A giant figure is always one that stands in the headline beneath it (`feedpage.key_figure`).
+- What the record shows is lit. What is missing is a light that is off: an empty outline. Nothing else is ever an empty outline.
+- When a drawing stands for a figure, its lit and unlit parts match the true share, and a note says what one part is worth.
+- Night `#07080B` ground, White headlines and figures, Lamp `#FFE08A` only for lit evidence, the marked words of a source and the name,
+  Mist `#C5C9D3` supporting text, Haze `#9AA0AD` dates, Off `#6B7489` outlines only, never text. No red, green or orange.
+- One lit thing per screen. On the front page the light follows the reader from story to story.
+- Schibsted Grotesk: 800 for headlines, set tight; 400 to 600 for text. No serif, typewriter face or spaced capitals.
+- A story with no drawing shows its headline in one pool of light. Never invent a picture. Drawings are added by hand in `publishing/lightart.py`.
+- Reading pages: white with Night text in light mode, Night with `#E6E8EE` text in dark mode. Story headers and the front page are always Night.
 - തെളിവ് (Anek Malayalam ExtraBold) is on every page, cover and preview. Code: `publishing/sitestyle.py`, `sharecard.py`, `reelcover.py`.
 
 Locked direction for the Instagram/social slide template (chosen from three
