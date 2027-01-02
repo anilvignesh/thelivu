@@ -49,7 +49,7 @@ BASE_CSS = """
   a { color: inherit; }
 
   /* the bar that says this is the beta */
-  .beta-bar { display: block; background: #FFB612; color: #14110B; font: 700 1rem/1.35 var(--sans); text-align: center; padding: .8rem 1rem;
+  .beta-bar { display: block; background: #FFE08A; color: #14110B; font: 700 1rem/1.35 var(--sans); text-align: center; padding: .8rem 1rem;
     margin: 0 calc(50% - 50vw) 1.25rem; }
   .beta-bar a { color: inherit; }
 
