@@ -32,7 +32,7 @@ _PAGE = """<!DOCTYPE html>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Thelivu">
 <meta property="og:title" content="Thelivu">
-<meta property="og:description" content="Verification-first journalism — every story fact-checked before it reaches you.">
+<meta property="og:description" content="Public records, explained, with the sources named.">
 {share}
 <style>
 {base_css}

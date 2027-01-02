@@ -223,7 +223,7 @@ def assemble(run_id, a, o, chapters):
 
 def _describe(a, spoken, prev, bad):
     """Rewrite the description using only what the narration itself says; unsupported statements are cut."""
-    system = ("You write the description of a fact-checked news video. Use ONLY facts that appear in the NARRATION below. 3 to 4 plain sentences, "
+    system = ("You write the description of a news video. Use ONLY facts that appear in the NARRATION below. 3 to 4 plain sentences, "
               "each allegation attributed to who alleges it, no motive, no judgement, no statement that goes beyond the narration. Reply with ONLY the text.")
     user = (f"NARRATION:\n{spoken}\n\nYOUR PREVIOUS DESCRIPTION:\n{prev}\n\nThe fact-checker rejected these statements as unsupported: {'; '.join(bad)[:800]}\n"
             "Rewrite the description without them.")
@@ -275,7 +275,7 @@ def author(run_id, outline_only=False):
         # in it is better than a failed video. Chapter titles are labels, not statements.
         log.info("description never passed the check; using the claim-free description")
         titles = "; ".join(f"{i}. {c['title']}" for i, c in enumerate(o["chapters"], 1))
-        story["caption"] = (f"{o['title']}. A fact-checked Thelivu report in {len(o['chapters'])} parts: {titles}. "
+        story["caption"] = (f"{o['title']}. A Thelivu report in {len(o['chapters'])} parts: {titles}. "
                             "Allegations are attributed to who makes them, with any response recorded. The full article with its sources is on Thelivu.")
     return o, story
 
