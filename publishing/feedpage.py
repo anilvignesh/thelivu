@@ -15,7 +15,7 @@ import html
 
 from publishing.articlepage import make_slug
 from publishing.parser import parse_article, prepare_for_publish
-from publishing.sitestyle import BASE_CSS, header, status_block
+from publishing.sitestyle import BASE_CSS, share_tags, status_block
 
 _CONF_TIER = {"confirmed": "feature", "developing": "standard", "contested": "compact"}
 
@@ -34,6 +34,7 @@ _PAGE = """<!DOCTYPE html>
 <meta property="og:site_name" content="Thelivu">
 <meta property="og:title" content="Thelivu">
 <meta property="og:description" content="Verification-first journalism — every story fact-checked before it reaches you.">
+{share}
 <style>
 {base_css}
   body {{ max-width: 90rem; margin: 0 auto; padding: 1.25rem clamp(1.25rem, 4vw, 3.5rem) 3rem; }}
@@ -153,7 +154,7 @@ _PAGE = """<!DOCTYPE html>
   /* The lead sits on an ink panel: the one dark block on the page, so the eye lands there first */
   .hero {{ --ink: #1B1710; background: var(--ink); color: #EFE5CB; padding: clamp(1rem, 2vw, 1.75rem); }}
   @media (prefers-color-scheme: dark) {{ .hero {{ --ink: #241F14; }} }}
-  .hero .hook {{ color: rgba(239,229,203,.78); }}
+  .hero p.hook {{ color: rgba(239,229,203,.78); }}
   .hero .when {{ color: rgba(239,229,203,.7); }}
   .hero .status.developing {{ color: #D2AA6D; border-color: #D2AA6D; }}
   .hero .status.confirmed {{ background: #D2AA6D; border-color: #D2AA6D; color: #1B1710; }}
@@ -451,19 +452,19 @@ def _filters(items, contact_handle):
     return '<div class="filters" role="group" aria-label="Filter by status" hidden>' + "".join(chips) + '</div>'
 
 
-def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, socials=()):
+def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, socials=(), base_url=""):
     """items: rows from shared.db.get_feed_items(), newest first. The first item with a usable title is the lead; the next
     four fill the Latest rail beside it; everything after is a card grid tiered by confidence."""
     mast = _masthead(channel_url, socials)
     pager = _pager(page, has_more)
     empty = '<p class="empty">First stories coming soon.</p>'
     if not items:
-        return _PAGE.format(base_css=BASE_CSS, footer_social=_footer_social(socials), masthead=mast, body=empty)
+        return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), footer_social=_footer_social(socials), masthead=mast, body=empty)
 
     if page > 1:  # later pages are just the grid, no lead or rail
         grid = [g for g in (_story_html(i, contact_handle) for i in items) if g]
         body = (f'<a class="backlink" href="/">&larr; Latest stories</a><h2 class="section-label">Older &middot; page {page}</h2><div class="feed">\n' + "\n".join(grid) + "\n</div>" + pager) if grid else empty
-        return _PAGE.format(base_css=BASE_CSS, footer_social=_footer_social(socials), masthead=mast, body=body)
+        return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), footer_social=_footer_social(socials), masthead=mast, body=body)
 
     hero_idx = _lead_index(items, contact_handle)
     hero_html = _hero_html(items[hero_idx], contact_handle)
@@ -479,4 +480,4 @@ def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, s
         parts.append('<h2 class="section-label">More reporting</h2>')
         parts.append(_filters(rest_items[4:], contact_handle))
         parts.append('<div class="feed">\n' + "\n".join(grid) + "\n</div>")
-    return _PAGE.format(base_css=BASE_CSS, footer_social=_footer_social(socials), masthead=mast, body="\n".join(parts) + pager if parts else empty)
+    return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), footer_social=_footer_social(socials), masthead=mast, body="\n".join(parts) + pager if parts else empty)

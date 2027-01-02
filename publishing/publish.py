@@ -311,12 +311,17 @@ def post_reel_run(reel_id, progress=None):
                 "error": "Instagram not configured (IG_USER_ID / IG_ACCESS_TOKEN)"}
     video_url = f"{SLIDE_SERVER_BASE_URL.rstrip('/')}/reel/{reel_id}.mp4"
     from publishing.instagram import publish_reel
-    from shared.db import claim_reel_for_post
+    from shared.db import claim_reel_for_post, get_reel_poster
+    try:
+        has_cover = bool(get_reel_poster(reel_id))
+    except Exception:
+        has_cover = False
+    cover_url = f"{SLIDE_SERVER_BASE_URL.rstrip('/')}/reel/{reel_id}.jpg" if has_cover else ""
     if claim_reel_for_post(reel_id) is None:
         log.error("refusing to post reel #%s: already posted, being posted, or no longer postable", reel_id)
         return {"ok": False, "duplicate": True, "error": f"reel #{reel_id} is already posted, being posted, or retired. Not posting it again."}
     try:
-        media_id, permalink = publish_reel(video_url, r.get("caption") or "", progress=progress)
+        media_id, permalink = publish_reel(video_url, r.get("caption") or "", progress=progress, cover_url=cover_url)
     except Exception as e:
         log.error("Instagram reel post failed for #%s: %s", reel_id, e)
         # Instagram may have accepted the post before the error came back, so the reel stays 'posting' and a

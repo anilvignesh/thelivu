@@ -18,7 +18,7 @@ figure is fully visible with no JS at all.
 import html
 import re
 
-from publishing.sitestyle import BASE_CSS, header, status_block
+from publishing.sitestyle import BASE_CSS, header, share_tags, status_block
 
 _SLUG_MAX = 60
 
@@ -40,12 +40,52 @@ def _inline(s):
     s = re.sub(r"\*(.+?)\*", r"<em>\1</em>", s)
     # s is already entity-escaped, so the captured URL is too (& is &amp;) —
     # valid inside href as-is; only quotes still need neutralising.
-    s = re.sub(
-        r"\[(.+?)\]\((.+?)\)",
-        lambda m: f'<a href="{m.group(2).replace(chr(34), "&quot;")}">{m.group(1)}</a>',
-        s,
-    )
-    return s
+    # Bare addresses become links too: a source a reader cannot open is not a receipt. One pass over both forms, so an
+    # address inside a markdown link is never linked twice. Trailing punctuation belongs to the sentence.
+    def link(m):
+        if m.group(2):
+            return f'<a href="{m.group(2).replace(chr(34), "&quot;")}">{m.group(1)}</a>'
+        url = m.group(3)
+        tail = re.search(r"(?:&(?:gt|lt|quot);.*|[.,;:!?'\"*]+)$", url)
+        end = tail.group(0) if tail else ""
+        url = url[:len(url) - len(end)]
+        if url.endswith(")") and url.count("(") < url.count(")"):
+            url, end = url[:-1], ")" + end
+        host = re.sub(r"^www\.", "", url.split("/")[2])
+        return f'<a href="{url.replace(chr(34), "&quot;")}">{host}</a>{end}'
+    return re.sub(r"\[([^\]]+?)\]\(([^)\s]+?)\)|(https?://[^\s<]+)", link, s)
+
+
+_SOURCES = re.compile(r"^[*_\s]*Sources?:[*_\s]*(?=\S)", re.IGNORECASE)
+_COLOPHON = re.compile(r"\bDrafted with AI assistance\b")
+
+
+def _split_sources(text):
+    """Entries of a source list, cut at the semicolons that stand outside brackets and addresses."""
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        elif ch == ";" and not depth and text[i + 1:i + 2].isspace():
+            out.append(text[start:i])
+            start = i + 1
+    return [s.strip() for s in out + [text[start:]] if s.strip()]
+
+
+def _sources_html(text):
+    """The footer's '*Sources: a; b; c. Drafted with AI assistance, ...*' as a headed list, then the standing line. Every
+    word is kept; only the asterisks go, because the footer's outer italics turn each title inside it inside out."""
+    body = _SOURCES.sub("", text, count=1)
+    found = _COLOPHON.search(body)
+    body, rest = (body[:found.start()], body[found.start():]) if found else (body, "")
+    clean = lambda s: s.replace("*", "").strip()
+    entries = [_inline(clean(e)) for e in _split_sources(clean(body))]
+    listed = "".join(f"<li>{e}</li>" for e in entries) if len(entries) > 1 else ""
+    return ('<section class="sources"><h2>Sources</h2>'
+            + (f"<ul>{listed}</ul>" if listed else "".join(f"<p>{e}</p>" for e in entries))
+            + (f'<p class="colophon">{_inline(clean(rest))}</p>' if clean(rest) else "") + "</section>")
 
 
 # What the reader sees at the head of a callout. Fixed per kind so it reads as a
@@ -93,6 +133,8 @@ def _blocks_to_html(blocks, slides=None):
             out.append(f"<ul>{items}</ul>")
         elif b.type == "rule":
             out.append("<hr>")
+        elif b.type == "paragraph" and _SOURCES.match(b.text):
+            out.append(_sources_html(b.text))
         else:
             out.append(f"<p>{_inline(b.text)}</p>")
         if remaining and i + 1 == next_slide_at:
@@ -113,6 +155,7 @@ _PAGE = """<!DOCTYPE html>
 <meta property="og:site_name" content="Thelivu">
 <meta property="og:title" content="{title_attr}">
 <meta property="og:description" content="{hook_attr}">
+{share}
 <style>
 {base_css}
   body {{ max-width: 40rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; line-height: 1.65; font-size: 1.08rem; }}
@@ -147,6 +190,11 @@ _PAGE = """<!DOCTYPE html>
   }}
   aside.correction p {{ margin-bottom: .6rem; }}
   aside.correction a.log {{ font-family: var(--sans); font-size: .8rem; }}
+  .sources {{ border-top: 1px solid var(--line); margin-top: 2rem; padding-top: .2rem; font-size: .95rem; line-height: 1.5; overflow-wrap: anywhere; }}
+  .sources h2 {{ margin-top: 1rem; }}
+  .sources ul {{ list-style: none; margin: 0 0 1.1rem; }}
+  .sources li {{ padding: .6rem 0; margin: 0; border-bottom: 1px solid var(--line); }}
+  .colophon {{ color: var(--dim); }}
   hr {{ border: none; border-top: 1px solid var(--line); margin: 2rem 0; }}
   article a {{ color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }}
   #reading-progress {{ position: fixed; top: 0; left: 0; height: 3px; width: 0%; background: var(--accent); z-index: 10; }}
@@ -241,11 +289,12 @@ def _corrections_html(corrections):
     return f'<aside class="correction">{notes}<a class="log" href="/corrections">All corrections</a></aside>\n'
 
 
-def render_article(article, published_at=None, slides=None, reel_id=None, corrections=None):
+def render_article(article, published_at=None, slides=None, reel_id=None, corrections=None, run_id=None, base_url=""):
     """article: a publishing.parser.Article from the prepared draft.
     slides: rows from shared.db.get_carousel_slides_for_run(), or None/[] —
     woven into the body as scroll-reveal figures, see _blocks_to_html.
-    corrections: this story's rows from shared.db.get_public_corrections()."""
+    corrections: this story's rows from shared.db.get_public_corrections().
+    run_id, base_url: with both, a shared link shows the story's own picture."""
     date = ""
     if published_at:
         # both TIMESTAMP (postgres) and TEXT (sqlite) arrive stringifiable
@@ -255,6 +304,7 @@ def render_article(article, published_at=None, slides=None, reel_id=None, correc
         title_attr=html.escape(article.title, quote=True),
         hook_attr=html.escape(article.hook or "", quote=True),
         base_css=BASE_CSS,
+        share=share_tags(base_url, f"share/{int(run_id)}.png" if run_id else "share/site.png"),
         header=header("Article"),
         status=status_block(article.confidence_label, "Published " + (date or "recently")),
         body=_corrections_html(corrections) + _reel_figure(reel_id, article.title) + _blocks_to_html(article.blocks, slides),

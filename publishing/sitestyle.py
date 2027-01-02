@@ -22,6 +22,18 @@ def header(right="Fact-checked &middot; sourced &middot; reviewed"):
     return f'<header class="top"><a class="logo" href="/">Thelivu</a><span class="tag">{right}</span></header>'
 
 
+ICON = '<link rel="icon" type="image/png" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png">'
+
+
+def share_tags(base_url, image="share/site.png"):
+    """The icon, and the picture a shared link shows. Previews need an absolute address, so no base_url means no picture."""
+    if not base_url:
+        return ICON
+    url = html.escape(f"{base_url.rstrip('/')}/{image}", quote=True)
+    return (ICON + f'\n<meta property="og:image" content="{url}"><meta property="og:image:width" content="1200">'
+            '<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">')
+
+
 BASE_CSS = """
   @font-face {
     font-family: 'Archivo'; src: url('/static/Archivo.woff2') format('woff2');
