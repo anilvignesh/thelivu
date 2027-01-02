@@ -20,7 +20,8 @@ import re
 from datetime import date, timedelta
 
 log = logging.getLogger("worth")
-TIMEOUT_MS = 60_000
+PATIENCE = 180          # seconds for one answer: a search can take more than a minute, and nothing waits for the reel machine
+SWEEP_PATIENCE = 60     # the publish sweep holds up the whole engine while it waits
 RECHECK_DAYS = 30
 NEW_PER_CALL = 2        # stories first_worth may judge afresh in one tick of the engine; the rest wait for the next tick
 
@@ -50,7 +51,11 @@ class BadAnswer(RuntimeError):
     """The model answered this story with something that cannot be used. Never a yes, and never a no."""
 
 
-def _ask(system, user, search=False):
+class NoSearch(BadAnswer):
+    """The model was told to search and did not."""
+
+
+def _ask(system, user, search=False, patience=PATIENCE):
     from shared.config import GEMINI_API_KEY, GEMINI_MODEL
     if not GEMINI_API_KEY:
         raise Unavailable("GEMINI_API_KEY is not set")
@@ -60,7 +65,7 @@ def _ask(system, user, search=False):
         from google.genai import types
         extra = {"tools": [types.Tool(google_search=types.GoogleSearch())]} if search else {"response_mime_type": "application/json"}
         # the publish sweep waits for this, so it must end; keep the name, as an unreferenced Client closes itself before the request goes out
-        client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+        client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=patience * 1000))
         r = client.models.generate_content(model=model, contents=user,
                                            config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=8000, **extra))
         text = r.text or ""
@@ -82,7 +87,7 @@ def _ask(system, user, search=False):
     except (AttributeError, ValueError) as e:
         raise BadAnswer(f"the reply was not JSON ({text[:80]!r})") from e
     if search and not reply["sites"] and not _searched(r):       # it answered from memory, or from the story itself
-        raise BadAnswer("the model did not search")
+        raise NoSearch("the model did not search")
     return reply
 
 
@@ -112,10 +117,10 @@ def _norm(s):
     return re.sub(r"\W+", " ", s or "").strip().lower()
 
 
-def judge(title, evidence, when=""):
+def judge(title, evidence, when="", patience=PATIENCE):
     """("yes", "no" or "later", why). Raises Unavailable or BadAnswer."""
     story = f"TODAY: {date.today():%d %B %Y}\nSTORY: {title}\n" + (f"DATED: {when}\n" if when else "") + "EVIDENCE:\n" + "\n".join(f"- {e}" for e in evidence)
-    harm = _ask(_HARM, story)
+    harm = _ask(_HARM, story, patience=patience)
     if harm.get("answer") not in ("yes", "no"):
         raise BadAnswer(f"no clear answer on harm: {harm}")
     if harm["answer"] == "no":
@@ -124,13 +129,18 @@ def judge(title, evidence, when=""):
     said = _norm(" ".join(evidence))
     if len(" ".join(parts)) < 12 or not all(p in said for p in parts):
         raise BadAnswer(f"the quoted harm is not in the evidence: {harm.get('quote', '')[:100]!r}")
-    now = _ask(_NOW, story, search=True)
+    try:
+        now = _ask(_NOW, story, search=True, patience=patience)
+    except NoSearch:                                             # asking once more is usually enough
+        now = _ask(_NOW, story + "\n\nSearch first. An answer without a search cannot be used.", search=True, patience=patience)
     if {now.get("current"), now.get("covered")} - {"yes", "no", "unclear"}:
         raise BadAnswer(f"no clear answer on timing and coverage: {now}")
     if now["current"] != "yes":
         return "later", f"not shown to matter now: {now.get('why', '')}"
     if now["covered"] == "yes":
-        told = _returned(now.get("outlets"), now.get("sites") or ())
+        if not now.get("sites"):
+            raise BadAnswer("said to be widely reported, with no search result to show for it")
+        told = _returned(now.get("outlets"), now["sites"])
         if len(told) >= 2:
             return "later", f"already told by {', '.join(told)}: {now.get('why', '')}"
         log.info("%s: said to be widely reported, but the search returned %s of the outlets named, so it counts as untold", title[:60], len(told))
@@ -146,14 +156,14 @@ def standing(kept):
     return True if kept.startswith("yes:") else False if kept.startswith("no:") else None
 
 
-def verdict(key, title, evidence, when=""):
+def verdict(key, title, evidence, when="", patience=PATIENCE):
     """(True or False, why): judge(), asked once per story and remembered."""
     from shared.db import kv_get, kv_set
     kept = str(kv_get(key) or "")
     if standing(kept) is not None:
         return standing(kept), kept.split(":", 1)[1].strip()
     try:
-        answer, why = judge(title, evidence, when)
+        answer, why = judge(title, evidence, when, patience)
     except BadAnswer as e:                                       # asked again tomorrow, not on every pass: the loops that call this run all day
         kv_set(key, f"later {date.today() + timedelta(days=1)}: no usable answer ({str(e)[:200]})")
         raise
@@ -163,7 +173,7 @@ def verdict(key, title, evidence, when=""):
     return ok, why
 
 
-def run_verdict(run):
+def run_verdict(run, patience=PATIENCE):
     """The verdict on a published story, from its own article. An audit reel has no article: its verdict is stored by the worker that made it."""
     from shared.db import kv_get
     key = f"worth_run_{run['id']}"
@@ -171,7 +181,7 @@ def run_verdict(run):
         return False, "made before stories were judged"
     from publishing.animate.articles import split_article
     headline, passages = split_article(run.get("draft_text") or "")
-    return verdict(key, headline or run.get("throughline") or "", passages, str(run.get("created_at") or "")[:10])
+    return verdict(key, headline or run.get("throughline") or "", passages, str(run.get("created_at") or "")[:10], patience)
 
 
 def first_worth(pairs):
@@ -184,7 +194,7 @@ def first_worth(pairs):
                 raise Unavailable("more stories to judge than one tick allows")
             fresh += 1
         try:
-            if run_verdict(run)[0]:
+            if run_verdict(run, SWEEP_PATIENCE)[0]:
                 return run, item
         except BadAnswer as e:
             log.warning("run #%s skipped: %s", run["id"], e)

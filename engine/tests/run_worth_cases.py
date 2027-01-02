@@ -27,7 +27,7 @@ def check(name, got, want):
 def answers(harm, now=None):
     """Play back the two replies; returns the list of calls made, as 'harm' / 'search'."""
     calls = []
-    def ask(system, user, search=False):
+    def ask(system, user, search=False, patience=0):
         calls.append("search" if search else "harm")
         r = now if search else harm
         if isinstance(r, Exception):
@@ -60,7 +60,8 @@ def judge_cases():
     told = {**NOW, "covered": "yes", "outlets": ["https://www.thehindu.com/news", "ndtv.com"]}
     answers(HARM, {**told, "sites": {"thehindu.com", "ndtv.com", "x.org"}}); check("main media has told it: not now", outcome(), "later")
     answers(HARM, {**told, "sites": {"theprint.in", "ndtv.com"}}); check("outlets the search never returned do not count", outcome(), "yes")
-    answers(HARM, {**told, "sites": set()}); check("nor does cover with no search result behind it", outcome(), "yes")
+    answers(HARM, {**told, "sites": set()}); check("cover with no search result behind it settles nothing", outcome(), "bad answer")
+    calls = answers(HARM, worth.NoSearch("x")); check("no search, twice: no answer", (outcome(), calls), ("bad answer", ["harm", "search", "search"]))
     web = lambda d, t: types.SimpleNamespace(web=types.SimpleNamespace(domain=d, title=t))
     reply = types.SimpleNamespace(candidates=[types.SimpleNamespace(grounding_metadata=types.SimpleNamespace(grounding_chunks=[web(None, "thehindu.com"), web("www.ndtv.com", "A long headline")]))])
     check("sites are read from the search results", worth._sites(reply), {"thehindu.com", "ndtv.com"})
@@ -90,7 +91,7 @@ def client_cases():
             return type(e).__name__
     good = '{"current": "Yes", "covered": "NO", "why": "Fine"}'
     queried = types.SimpleNamespace(grounding_chunks=None, web_search_queries=["q"])
-    check("an answer given without searching does not count", ask(good), "BadAnswer")
+    check("an answer given without searching does not count", ask(good), "NoSearch")
     check("a search that found nothing does", ask(good, queried), {"current": "yes", "covered": "no", "why": "Fine", "sites": set()})
     check("a reply that is not JSON", ask("Sure!", queried), "BadAnswer")
     check("a story whose search times out does not stop the rest", ask(error=type("ReadTimeout", (Exception,), {})()), "BadAnswer")
@@ -207,7 +208,7 @@ def posting_cases():
     check("and the slot stays open for the next tick", KV.get(sweep.LAST_POST_SLOT_KEY), None)
     runs.update({i: dict(runs[1], id=i) for i in range(30, 36)}); calls = answers({"answer": "no", "why": "x"})
     slot(range(30, 36)); check("one tick judges at most two stories", len(calls), 2)
-    worth._ask = lambda s, u, search=False, n=[]: n.append(1) or (_ for _ in ()).throw(worth.BadAnswer("?")) if not n else (NOW if search else HARM)
+    worth._ask = lambda s, u, search=False, patience=0, n=[]: n.append(1) or (_ for _ in ()).throw(worth.BadAnswer("?")) if not n else (NOW if search else HARM)
     check("a bad answer does not block the story behind it", slot([1, 2]), [12])
 
 
