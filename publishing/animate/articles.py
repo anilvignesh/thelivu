@@ -19,6 +19,7 @@ import json
 import re
 import sys
 
+from engine.distribution import worth
 from publishing.animate import auto, factcheck
 from publishing.animate.auto import _kv, _db, _tries, log
 
@@ -195,7 +196,15 @@ def run(dry=False, max_stories=1):
             break
         log.info("article candidate run %s", run_id)
         try:
+            a = load(run_id)
+            ok, why = worth.verdict(f"worth_run_{run_id}", a["headline"], a["passages"])
+            if not ok:                                        # a decision, not a fault: never picked again, and no model money spent on a script
+                _kv(f"animate_run_{run_id}", f"not news: {why[:200]}")
+                continue
             story = attempt(run_id)
+        except worth.Unavailable as e:
+            log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
+            break
         except auto.ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
             log.error("stopping this pass, the writing model is unavailable: %s", e)
             break
@@ -209,6 +218,7 @@ def run(dry=False, max_stories=1):
         (folder / "assets").mkdir(parents=True, exist_ok=True)
         auto.make_image(story, folder)
         story["approved"] = True
+        story["worth"] = why                                   # shown with the reel in Telegram
         (folder / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False) + "\n")
         _kv(f"animate_run_{run_id}", f"authored: {story['name']}"); _kv("animate_article_last", today)
         log.info("wrote %s", folder / "story.json"); made += 1

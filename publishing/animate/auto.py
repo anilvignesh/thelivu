@@ -31,6 +31,7 @@ import re
 import sys
 from pathlib import Path
 
+from engine.distribution import worth
 from publishing.animate import factcheck
 
 log = logging.getLogger("animate_auto")
@@ -104,6 +105,13 @@ def findings_for(sha):
                  amount_cr=float(r[3]) if r[3] is not None else None, category=r[4]) for r in cur.fetchall()]
     conn.close()
     return rows
+
+
+def published(sha):
+    conn = _db(); cur = conn.cursor()
+    cur.execute("select published from documents where sha256 = %s", (sha,))
+    row = cur.fetchone(); conn.close()
+    return (row and row[0]) or ""
 
 
 _RULES = """You write a 55-65 second explainer video as a STORY FILE (JSON), for Thelivu, a fact-checked news desk.
@@ -403,7 +411,14 @@ def run(dry=False, max_stories=1):
             break
         log.info("candidate %s (%s) score %.2f", title[:60], src, score)
         try:
+            ok, why = worth.verdict(f"worth_doc_{sha}", f"{title} ({src})", [r["excerpt"] for r in findings_for(sha)], published(sha))
+            if not ok:                                        # a decision, not a fault: never picked again, and no model money spent on a script
+                _kv(f"animate_doc_{sha}", f"not news: {why[:200]}")
+                continue
             story = attempt(sha, title, src)
+        except worth.Unavailable as e:
+            log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
+            break
         except ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
             log.error("stopping this pass, the writing model is unavailable: %s", e)
             break
@@ -417,6 +432,7 @@ def run(dry=False, max_stories=1):
         (folder / "assets").mkdir(parents=True, exist_ok=True)
         make_image(story, folder)
         story["approved"] = True
+        story["worth"] = why                                   # shown with the reel in Telegram
         (folder / "story.json").write_text(json.dumps(story, indent=2, ensure_ascii=False) + "\n")
         _kv(f"animate_doc_{sha}", f"authored: {story['name']}"); _kv("animate_auto_last", today)
         log.info("wrote %s", folder / "story.json"); made += 1

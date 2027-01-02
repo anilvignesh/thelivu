@@ -180,7 +180,7 @@ def process(story_path):
     update_reel(reel_id, status="ready" if auto else "held",
                 notes="animate reel, clean on every gate: auto-posts at the next slot" if auto else "animate reel, held for review: " + "; ".join(reasons))
     log.info("%s: reel #%s %s for run #%s%s", story["name"], reel_id, "READY (auto-post)" if auto else "held", run_id, "" if auto else " - " + "; ".join(reasons))
-    _notify(reel_id, run_id, story["title"], reasons)
+    _notify(reel_id, run_id, story["title"], reasons, story.get("worth") or "")
     return reel_id
 
 
@@ -218,11 +218,12 @@ def _next_slot():
                 return t.strftime("%a %H:%M IST")
 
 
-def _notify(reel_id, run_id, title, reasons):
+def _notify(reel_id, run_id, title, reasons, worth=""):
     from publishing.reel_worker import _tg_post_video
     base = os.environ.get("SLIDE_SERVER_BASE_URL", "").rstrip("/")
     if not base:
         return
+    title = f"{title}\n\nWhy it matters: {worth[:300]}" if worth else title
     if reasons:
         head = f"🎬 Reel #{reel_id} HELD for your review (run #{run_id}, animate)\n{title}\n\nWhy: " + "; ".join(reasons) + "\n\nWatch, then tap Post or Kill."
     else:
