@@ -9,7 +9,7 @@ for _noisy in ("httpx", "httpcore"):
 service = os.environ.get("RAILWAY_SERVICE_NAME", "thelivu")
 
 if service == "thelivu-agent":
-    from engine.agents.orchestrator import run_daily_cycle, process_recheck_requests, process_queued_carousels, cleanup_finished_carousels, send_cost_report, run_source_scout, run_story_scout, run_story_tracker, run_meta_synthesis, run_dig_advance, promote_dig, run_chief_of_staff, run_tech_steward, _cost_report_due
+    from engine.agents.orchestrator import run_daily_cycle, process_recheck_requests, process_queued_carousels, cleanup_finished_carousels, run_source_scout, run_story_scout, run_story_tracker, run_meta_synthesis, run_dig_advance, promote_dig, run_chief_of_staff, run_tech_steward
     import time, logging, sys, json
     from datetime import datetime, timezone, timedelta
     from shared.config import ANTHROPIC_API_KEY, APPROVAL_MODE, TELEGRAM_BOT_TOKEN, TELEGRAM_DRAFT_CHAT_ID, CHECK_INTERVAL_HOURS, REPO_ROOT, SLIDE_SERVER_BASE_URL, SLIDE_SERVER_PORT
@@ -56,7 +56,6 @@ if service == "thelivu-agent":
             log.exception("Could not notify about orphaned runs")
     log.info("Thelivu agent starting | Approval: %s | Interval: %dh", APPROVAL_MODE, CHECK_INTERVAL_HOURS)
 
-    _cost_report_sent_date = None
 
     from shared.db import pop_next_topic
 
@@ -81,21 +80,12 @@ if service == "thelivu-agent":
     RSS_RETRY_MINUTES = 30
 
 
-    def _tg_notify(text):
-        """Send a plain-text notification to the draft chat from run.py.
-
-        Delegates to shared.notify, which chunks rather than truncating. This
-        used to cut at 4096 characters — and the health digest, which is the
-        longest thing it sends, is precisely the message whose tail matters."""
-        from shared.notify import send
-        send(text)
-
     # A persistent failure must be reported once, not once per retry. The
     # Instagram token expired on 2026-09-10 and the sync retries about every two
     # minutes, so the owner's phone took an identical alert every two minutes for
     # hours. That is worse than silence: a hundred identical alerts train you to
     # swipe alerts away, and the next one that matters gets swiped with them.
-    _SWEEP_REMIND_AFTER = timedelta(hours=6)
+    _SWEEP_REMIND_AFTER = timedelta(hours=6)   # failing this long earns one message of its own
 
     def _sweep_signature(exc):
         """What makes two failures 'the same'. Digits are stripped because the
@@ -112,10 +102,10 @@ if service == "thelivu-agent":
         never reads Railway logs, so a sweep that raises every week is invisible
         from the dashboard and looks exactly like a sweep that had nothing to do.
 
-        Repeats of the SAME failure are counted, not re-sent, and a reminder goes
-        out at most every six hours carrying the count — which is more useful
-        than the first alert was, because "failing for 6 hours, 180 times" is the
-        thing worth knowing.
+        Repeats of the SAME failure are counted, not re-sent. The first one waits for
+        the daily summary, because most clear by themselves. If it is still failing
+        six hours later it is sent at once, one time, carrying the count; after that
+        one line a day in the summary is enough.
         """
         sig = _sweep_signature(exc)
         state_key = f"sweep_fail_{what.replace(' ', '_').lower()}"
@@ -133,26 +123,22 @@ if service == "thelivu-agent":
                 first_iso, count = now.isoformat(), 0      # a genuinely new failure
             count += 1
 
-            due = True
-            if prev_sig == sig and last_iso:
-                try:
-                    due = now - datetime.fromisoformat(last_iso) >= _SWEEP_REMIND_AFTER
-                except Exception:
-                    due = True
+            from shared.notify import should_report
+            due, urgent = should_report(prev_sig == sig, first_iso, last_iso, now, _SWEEP_REMIND_AFTER)
 
             if due:
                 since = ""
                 if count > 1 and first_iso:
                     try:
                         mins = int((now - datetime.fromisoformat(first_iso)).total_seconds() // 60)
-                        since = (f"\nThis has now failed <b>{count} times</b> over "
+                        since = (f"\nThis has now failed {count} times over "
                                  f"{mins // 60}h {mins % 60}m — it is not transient.")
                     except Exception:
                         since = f"\nThis has now failed {count} times."
                 from engine.agents.orchestrator import _notify
                 _notify(f"⚠️ {what} failed: {exc}{since}\n"
                         f"The tick carried on; the sweep will be retried on its normal "
-                        f"cadence. Railway logs have the traceback.")
+                        f"cadence. Railway logs have the traceback.", now=urgent)
                 last_iso = now.isoformat()
 
             kv_set(state_key, f"{sig}|{first_iso}|{last_iso}|{count}")
@@ -192,13 +178,15 @@ if service == "thelivu-agent":
             time.sleep(TOPIC_POLL_SECONDS)
             continue
 
-        # Daily cost report — time configurable via /setcost HH:MM (kv: cost_report_utc)
-        if _cost_report_due(now_utc) and _cost_report_sent_date != today:
-            try:
-                send_cost_report()
-                _cost_report_sent_date = today
-            except Exception as e:
-                log.error("Cost report failed: %s", e)
+        # The daily summary: what waits on the owner, what went out, what is broken, the spend.
+        # Time configurable via /setcost HH:MM (kv: cost_report_utc). Replaced the cost report
+        # and a health digest that, with any component broken, went out on every 2-minute tick.
+        try:
+            from shared.daily_summary import send_if_due
+            if send_if_due(now_utc):
+                log.info("Daily summary sent.")
+        except Exception as e:
+            log.error("Daily summary failed: %s", e, exc_info=True)
 
         # ── Work that needs no model ──────────────────────────────────────────
         # Deliberately ABOVE the quota breaker: when the APIs run dry the
@@ -305,33 +293,6 @@ if service == "thelivu-agent":
         except Exception as e:
             log.error("YouTube sync failed: %s", e, exc_info=True)
             _sweep_failed("YouTube sync", e)
-
-        # THE DAILY HEALTH DIGEST. Above the budget governor with the others,
-        # and for a stronger version of the same reason: it makes no model call
-        # at all, and the day the engine parks at its cap is exactly the day a
-        # silent component most needs reporting.
-        #
-        # Added 2026-09-14 (Anil: "Let's get this into a proper commercial grade
-        # system"). The two checks below it were each written after one incident
-        # to watch one thing — model_health is still NVIDIA-only, so it was
-        # watching a provider we had already moved off while the digger's reader
-        # 429'd into a fallback beside it. This asks the general question
-        # instead: is each component still producing what it exists to produce.
-        #
-        # Sent only when something is wrong, or once a day regardless so that
-        # silence never becomes ambiguous — a digest that stops arriving must be
-        # distinguishable from a system with nothing to say.
-        try:
-            from shared.health import digest, BROKEN, UNKNOWN
-            last = kv_get("health_digest_sent_on") or ""
-            today = now_utc.date().isoformat()
-            text, worst = digest(include_models=False)
-            if worst in (BROKEN, UNKNOWN) or last != today:
-                _tg_notify("Thelivu health\n\n" + text)
-                kv_set("health_digest_sent_on", today)
-            log.info("Health: %s", text.splitlines()[0])
-        except Exception as e:
-            log.error("Health digest failed: %s", e, exc_info=True)
 
         # Same placement, same reasoning: free NVIDIA HTTP, not a paid model
         # call, must stay above the budget governor so it keeps watching on
@@ -544,7 +505,8 @@ if service == "thelivu-agent":
                     # Name the reserve. Parking at $0.66 of a $1.00 cap looks like
                     # a bug if the message only mentions the cap, and the owner
                     # would reasonably go looking for one.
-                    _tg_notify(
+                    from shared.notify import note
+                    note(
                         f"💰 Daily budget: ~${spent:.2f} spent of the ${cap:.2f} cap.\n"
                         f"Model stages are parked — what's left is under the "
                         f"${reserve:.2f} a cycle typically needs, and starting one "
@@ -916,17 +878,16 @@ if service == "thelivu-agent":
             log.error("Long-form scripting failed: %s", e, exc_info=True)
             _sweep_failed("Long-form scripting", e)
 
-        # Idle alert — if no RSS cycle has completed in >8h, ping once per 12h
+        # Idle alert — if no RSS cycle has completed in >8h, say so once per idle spell
         try:
             last_cycle = kv_get("last_cycle_at")
-            last_alert = kv_get("last_idle_alert_at")
             if last_cycle:
                 idle_secs = (now_utc - datetime.fromisoformat(last_cycle)).total_seconds()
-                alerted_recently = last_alert and (now_utc - datetime.fromisoformat(last_alert)).total_seconds() < 12 * 3600
-                if idle_secs > 8 * 3600 and not alerted_recently:
-                    kv_set("last_idle_alert_at", now_utc.isoformat())
+                if idle_secs > 8 * 3600 and kv_get("idle_alerted_for") != last_cycle:
+                    kv_set("idle_alerted_for", last_cycle)
                     idle_h = int(idle_secs / 3600)
-                    _tg_notify(
+                    from shared.notify import send
+                    send(
                         f"⚠️ Thelivu has been idle for {idle_h}h — no cycle completed since "
                         f"{last_cycle[:16]} UTC.\n\nCheck Railway logs or use /runnow to trigger a cycle."
                     )
