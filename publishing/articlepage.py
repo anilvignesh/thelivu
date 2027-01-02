@@ -270,7 +270,7 @@ def render_article(article, published_at=None, slides=None, reel_id=None, correc
     if published_at:
         # both TIMESTAMP (postgres) and TEXT (sqlite) arrive stringifiable
         date = nice_date(published_at)
-    art = art_for(run_id)
+    art = art_for(article.title)
     return _PAGE.format(
         title=_inline(article.title),
         title_attr=html.escape(article.title, quote=True),
