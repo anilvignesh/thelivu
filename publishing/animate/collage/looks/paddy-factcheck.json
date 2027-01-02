@@ -2,7 +2,7 @@
  "story": {
   "name": "paddy-light",
   "title": "Nearly half the paddy wasn’t there, at 14 Kerala rice mills",
-  "caption": "Auditors counted the paddy at 14 rice mills in Kerala in June, August and September 2025. The official portal said 1,24,587 tonnes. They found 59,405 tonnes less: 48% short, worth ₹168.23 crore.\n\nSix of the mills were short by more than half. At ten of them, the security held covered ₹67.02 crore of a ₹146.13 crore shortage.\n\nThe audit does not call it theft. Eight mills made up their shortage with rice bought elsewhere, which their agreement allowed. The audit says this gave them an undue benefit.",
+  "caption": "Auditors checked the paddy at 14 rice mills in Kerala in June, August and September 2025. The official portal said 1,24,587 tonnes. They found 59,405 tonnes less: 48% short, worth ₹168.23 crore.\n\nSix of the mills were short by more than half. At ten of them, the security held covered ₹67.02 crore of a ₹146.13 crore shortage.\n\nThe audit does not call it theft. Eight mills made up their shortage with rice from outside sources, using a clause in their agreement. In the audit's opinion, that clause enabled millers to derive undue benefit.",
   "beats": [
    {
     "type": "light",
@@ -45,12 +45,12 @@
    {
     "type": "light",
     "head": [
-     "Then auditors counted."
+     "Then auditors checked."
     ],
     "say": [
      {
       "id": "1",
-      "text": "Then auditors walked in, and counted."
+      "text": "Then auditors walked in, and checked."
      }
     ],
     "data": {
@@ -71,7 +71,7 @@
     "say": [
      {
       "id": "1",
-      "text": "Fifty nine thousand tonnes short. Worth one hundred and sixty eight crore rupees."
+      "text": "Over fifty nine thousand tonnes short. Worth over one hundred and sixty eight crore rupees."
      }
     ],
     "data": {},
@@ -144,15 +144,18 @@
      }
     ],
     "data": {
-     "label": "The millers’ side. Kilos of rice from 100 kg of paddy",
+     "label": "Kilos of rice from 100 kg of paddy",
      "official rate": 68,
-     "what millers say they get, about": 64.5,
-     "note": "The lower figure is the millers’ claim, not an audit finding."
+     "what mill owners ask for": 64.5,
+     "note": "The Centre has refused the lower rate."
     },
     "refs": [
      "j",
      "k",
-     "l"
+     "l",
+     "n",
+     "o",
+     "p"
     ]
    },
    {
@@ -167,7 +170,7 @@
      }
     ],
     "data": {
-     "note": "Their agreement allowed it. The audit says it gave them an undue benefit."
+     "note": "They used a clause in their agreement. In the audit's opinion, it enabled millers to derive undue benefit."
     },
     "refs": [
      "a",
@@ -236,7 +239,7 @@
   },
   {
    "id": "f",
-   "excerpt": "Paddy worth ₹146.13 crore was not available at the mills during verification by Audit. Out of that SD/BG worth ₹67.02 crore was available with Supplyco resulting in uncovered paddy worth ₹79.11 crore as detailed in Table 2.12."
+   "excerpt": "Paddy worth ₹146.13 crore was not available at the mills during verification by Audit. Out of that SD/BG worth ₹67.02 crore was available with Supplyco resulting in uncovered paddy worth ₹79.11 crore as detailed in Table 2.12. Table 2.12: Details of shortage in paddy noticed and uncovered value. The mills listed are the ten: Parvathy Agro Mills, Sooraj Agro Mills, Diamond Food Products, New APK Sortex Rice Pvt. Ltd, Mannoor Agrotech, Geeyem Agro Mills, KE Agro Products Pvt. Ltd., Ceena Cereals India Pvt. Ltd., AGM Modern Rice Mill, Biju Modern Rice Mill. Total of these ten rows: total BG and SD ₹67.02 crore; value of paddy short ₹146.13 crore; uncovered value ₹79.11 crore."
   },
   {
    "id": "g",
@@ -252,7 +255,7 @@
   },
   {
    "id": "j",
-   "excerpt": "The out-turn ratio (OTR) of paddy i.e., the quantity of rice processed from a quintal of paddy, fixed by the GoI considering all aspects is being implemented throughout the country at 67 per cent for raw rice and 68 per cent for parboiled rice."
+   "excerpt": "The out-turn ratio (OTR) of paddy i.e., the quantity of rice processed from a quintal of paddy, fixed by the GoI considering all aspects is being implemented throughout the country at 67 per cent for raw rice and 68 per cent for parboiled rice. GoK, however, decided (August 2018) to reduce the OTR rate to 64.5 per cent till the period of getting permission from the GoI on the matter. Subsequently, GoI intimated (November 2022) GoK that the request to amend the OTR rate to 64.50 per cent in respect of the State could not be acceded to."
   },
   {
    "id": "k",
@@ -265,6 +268,18 @@
   {
    "id": "m",
    "excerpt": "The objectives of the Performance Audit: the transportation and storage facilities deployed in the distribution of rice to the Fair Price Shops ensured timely delivery of the required quantity and quality of rice."
+  },
+  {
+   "id": "n",
+   "excerpt": "The Hindu, on Kerala rice millers: The millers had readied for procurement as the government agreed on an out-turn ratio of 64.5 kg rice per quintal paddy. However, the government’s procurement agency Supplyco insisted on an out-turn ratio of 68%. The millers said that it was not acceptable to them."
+  },
+  {
+   "id": "o",
+   "excerpt": "TO FILL: PTI in Outlook, 14 October 2026"
+  },
+  {
+   "id": "p",
+   "excerpt": "TO FILL: PTI in ThePrint"
   }
  ],
  "known": "Comptroller and Auditor General of India, Report No. 5 of 2026, Kerala: Procurement of Paddy and Supply Chain Management of Rice in Public Distribution System"
