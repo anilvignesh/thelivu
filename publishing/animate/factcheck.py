@@ -29,7 +29,11 @@ You get numbered STATEMENTS, each with the EVIDENCE it cites. Use only that evid
 NOT_SUPPORTED includes: a number, date, name or place the evidence does not give; a real number attached to a different thing, place or year;
 an allegation or denial told as established fact; a cause, motive or judgement the evidence does not state; a total or comparison the evidence does
 not state, unless it is plain arithmetic on quoted numbers and is labelled derived; anything stronger than the evidence.
-Number words equal digits ("four lakh" is 4,00,000) and "about" may round. A headline fragment is judged by what a viewer would take it to claim.
+Number words equal digits ("four lakh" is 4,00,000) and "about" may round. A headline is read alone, by someone who hears nothing. Refuse one that reads as true of all, or of none, when the evidence says it of some: "No ICU
+service" is NOT_SUPPORTED by "8 of 22 hospitals had no ICU", and "No ICU in 8 hospitals" is SUPPORTED. The one limit a headline may leave out is that
+the audit test-checked a sample, and only when a spoken line of the same beat states it.
+An official abbreviation in the evidence (DH, CHC, PHC, NHP and the like) may be written out in full in the statement when its meaning in that evidence
+is clear; quote the abbreviation as printed. Judge only the words and values shown: the names of data fields and display settings such as "fmt" are not claims.
 The SOURCE line may also be quoted. A report by India's Comptroller and Auditor General (source "cag...") may be called "the audit" or "the national audit".
 In a timeline's on-screen data, the outer "from" and "to" are only the ends of the axis, and an event's "at" only places it on the axis and is never
 printed: a year alone in the evidence matches any month of that year. Refuse an "at" that contradicts the evidence, and judge every label in full.
