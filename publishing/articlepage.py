@@ -173,6 +173,8 @@ _PAGE = """<!DOCTYPE html>
   /* a source's own words, lit like a line on a document: marker on white paper, lit text on Night */
   blockquote {{ font-size: 1.45rem; font-weight: 600; line-height: 1.5; letter-spacing: -.01em; margin: 2.2rem 0; }}
   blockquote span {{ background: var(--lamp); color: var(--night); padding: .08em .22em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }}
+  blockquote ::selection {{ background: var(--night); color: var(--lamp); }}
+  blockquote a {{ text-decoration-color: var(--night); }}
   aside.callout, aside.correction {{ border: 3px solid var(--line); padding: 1rem 1.2rem; margin: 0 0 1.8rem; font-size: 1.05rem; line-height: 1.5; }}
   aside.correction p {{ margin-bottom: .6rem; }}
   .sources {{ border-top: 2px solid var(--line); margin-top: 3rem; font-size: 1.05rem; line-height: 1.5; overflow-wrap: anywhere; }}

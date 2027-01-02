@@ -144,6 +144,7 @@ def t_bold_look():
         check(f"the drawing for story {run} draws everywhere", svg(art).startswith("<svg") and len(render_cover("Ok", art)) and len(render_card("Ok", "Confirmed", art)))
         if art.tall:
             check(f"and is the same share in both shapes", sum(on for on, _ in art.shapes) == sum(on for on, _ in art.tall.shapes) and len(art.shapes) == len(art.tall.shapes))
+    check("a very long headline drops the drawing, not the cover", len(render_cover("word salad headline " * 25, ART[601])) > 0)
     check("story 601 has 52 lights on and 48 off", [sum(on for on, _ in ART[601].shapes), len(ART[601].shapes)] == [52, 100])
 
     from publishing.sharecard import SITE_LINE, face_for

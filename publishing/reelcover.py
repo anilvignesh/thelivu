@@ -21,8 +21,8 @@ def render_cover(title, art=None, label=""):
     width = W - 2 * PAD
     setting = fit_headline(d, title, width, 560 if art else 860, 150 if art else 176, 60)
     top = BOTTOM - setting[2] * len(setting[3]) + round(setting[1] * .28)
-    if art:
-        room = (TOP + 190, top - (150 if label else 80))
+    room = (TOP + 190, top - (150 if label else 80))
+    if art and room[1] - room[0] >= 200:   # a very long headline leaves no space for the drawing
         art = art.tall or art
         k = min(width / art.width, (room[1] - room[0]) / art.height)
         draw_art(img, art, (PAD, room[0] + (room[1] - room[0] - art.height * k) / 2, W - PAD, room[1]))

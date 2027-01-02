@@ -54,7 +54,8 @@ def _hearing():
 
 
 def _lines():
-    return Art(400, 212, [(i < 3, [("rect", 0, i * 32, w, 18)]) for i, w in enumerate((360, 400, 318, 380, 400, 276, 344))])
+    return Art(400, 212, [(i < 3, [("rect", 0, i * 32, w, 18)]) for i, w in enumerate((360, 400, 318, 380, 400, 276, 344))],
+               "The lit lines stand for what SBI confirmed, the empty ones for what it did not. They are not a count.")
 
 
 # run id -> drawing

@@ -39,7 +39,6 @@ _PAGE = """<!DOCTYPE html>
   /* the lead */
   .hero {{ padding: clamp(1rem, 2.4vw, 2rem) var(--gutter) clamp(3rem, 6vw, 5.5rem); }}
   .hero .art {{ max-height: 46vh; margin-bottom: clamp(1.6rem, 3.4vw, 3rem); }}
-  .hero .art.on-side {{ margin: 0; }}
   .hero h2 {{ max-width: 13em; }}
   .hero p.hook {{ font-size: clamp(1.15rem, 1.7vw, 1.4rem); line-height: 1.45; max-width: 42rem; margin: 1.4rem 0 1.2rem; color: var(--mist); }}
   .go {{ display: inline-block; margin-top: 1.5rem; color: #FFFFFF; font-weight: 600; font-size: 1.15rem; text-decoration: underline; text-decoration-color: var(--lamp);
