@@ -1,7 +1,7 @@
 """Render the public homepage in the Light look: a dark page where the evidence is lit.
 
 The lead is the newest story, large, with its drawing (publishing/lightart.py) or its reel. Below it every story is one row, and the
-light moves down the page with the reader: the row under the pointer, or in the middle of a phone, is lit and the others wait in grey.
+reader carries the light: a beam follows the pointer, or crosses the middle of a phone, and everything outside it is turned down.
 When a headline holds a telling figure, the figure stands large beside it; it is only ever lifted from the headline next to it.
 
 Everything is visible and readable with no JS. `/bio` (publishing/biopage.py) stays the link list Instagram opens. See docs/homepage-feed.md.
@@ -14,6 +14,7 @@ from publishing.lightart import art_for, svg
 from publishing.parser import parse_article, prepare_for_publish, strip_inline
 from publishing.sitestyle import BASE_CSS, footer, header, nice_date, share_tags, status_block, title_size
 
+_FEED_OPEN = '<div class="feed"><i class="warm" aria-hidden="true"></i><i class="dark" aria-hidden="true"></i>\n'
 _CONF_TIER = {"confirmed": "feature", "developing": "standard", "contested": "compact"}
 
 
@@ -36,21 +37,29 @@ _PAGE = """<!DOCTYPE html>
 {base_css}
   a.story, a.hero {{ display: block; text-decoration: none; color: inherit; }}
 
-  /* the lead */
-  .hero {{ padding: clamp(1rem, 2.4vw, 2rem) var(--gutter) clamp(3rem, 6vw, 5.5rem); }}
-  .hero .art {{ max-height: 46vh; margin-bottom: clamp(1.6rem, 3.4vw, 3rem); }}
-  .hero h2 {{ max-width: 13em; }}
-  .hero p.hook {{ font-size: clamp(1.15rem, 1.7vw, 1.4rem); line-height: 1.45; max-width: 42rem; margin: 1.4rem 0 1.2rem; color: var(--mist); }}
-  .go {{ display: inline-block; margin-top: 1.5rem; color: #FFFFFF; font-weight: 600; font-size: 1.15rem; text-decoration: underline; text-decoration-color: var(--lamp);
-    text-decoration-thickness: 2px; text-underline-offset: .35em; }}
-  .hero.with-media {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; }}
-  .hero.with-media h2 {{ font-size: clamp(2.4rem, 5.4vw, 4.8rem); }}
-  .hero-media-wrap {{ background: #000; overflow: hidden; aspect-ratio: 9 / 16; }}
+  /* the lead: a dark stage one screen high. The drawing takes the top, the headline the floor. */
+  .hero {{ padding: clamp(.8rem, 2vw, 1.8rem) var(--gutter) clamp(2.5rem, 5vw, 4rem); min-height: calc(100svh - 6rem); display: flex !important; flex-direction: column; justify-content: space-between; }}
+  .hero .art {{ --tall: 40svh; }}
+  .hero .art-note {{ margin-bottom: 0; }}
+  .hero-body {{ margin-top: clamp(1.8rem, 4vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: 1.4rem clamp(1.5rem, 3.5vw, 4rem); align-items: end; }}
+  .hero h2 {{ max-width: 11em; }}
+  .hero h2.t-l {{ font-size: clamp(3.1rem, min(8.2vw, 11.4svh), 8.4rem); line-height: .92; }}
+  .hero h2.t-m {{ font-size: clamp(2.5rem, min(6.8vw, 9.6svh), 6.2rem); line-height: .95; }}
+  .hero p.hook {{ font-size: clamp(1.1rem, 1.35vw, 1.25rem); line-height: 1.45; margin-bottom: 1rem; color: var(--mist); }}
+  .go {{ display: inline-block; margin-top: 1.1rem; color: #FFFFFF; font-weight: 600; font-size: 1.15rem; text-decoration: underline; text-decoration-color: var(--lamp);
+    text-decoration-thickness: 2px; text-underline-offset: .35em; transition: text-underline-offset 160ms var(--ease-out); }}
+  .hero:hover .go {{ text-underline-offset: .2em; }}
+  .hero.bare {{ justify-content: flex-end; }}
+  .hero.with-media {{ display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; }}
+  .hero.with-media .hero-body {{ grid-template-columns: minmax(0, 1fr); margin: 0; }}
+  .hero.with-media h2 {{ font-size: clamp(2.6rem, 5.8vw, 5.6rem); }}
+  .hero-media-wrap {{ background: #000; overflow: hidden; aspect-ratio: 9 / 16; max-height: 82svh; }}
   .hero-media {{ display: block; width: 100%; height: 100%; object-fit: cover; }}
-  /* the lights that are missing start lit, then go out one after another; without motion they are simply out */
+  /* with no drawing, the headline itself is what lights up, word by word */
   @media (prefers-reduced-motion: no-preference) {{
-    .hero .art .off {{ animation: go-out 420ms var(--ease-out) backwards; animation-delay: calc(500ms + var(--i) * 30ms); }}
-    @keyframes go-out {{ from {{ fill: var(--lamp); stroke: var(--lamp); }} }}
+    .hero h2 .w {{ animation: word-lights 420ms var(--ease-out) backwards; animation-delay: calc(200ms + var(--n) * 90ms); }}
+    @keyframes word-lights {{ from {{ color: var(--off); }} }}
+    .hero .pool::before {{ animation: come-on 900ms var(--ease-out) 300ms backwards; }}
   }}
 
   /* the rows */
@@ -62,39 +71,48 @@ _PAGE = """<!DOCTYPE html>
   .chip .n {{ margin-left: .35rem; font-weight: 400; }}
   .chip:hover {{ color: #FFFFFF; }}
   .chip[aria-pressed="true"] {{ color: #FFFFFF; border-bottom-color: var(--lamp); }}
-  .feed {{ border-bottom: 1px solid var(--rule); }}
-  a.story {{ position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); column-gap: clamp(2rem, 6vw, 7rem); align-items: center;
-    padding: clamp(2rem, 3.6vw, 3.4rem) var(--gutter); border-top: 1px solid var(--rule); overflow: hidden; }}
+  .feed {{ position: relative; isolation: isolate; overflow: clip; background: var(--night); border-bottom: 1px solid var(--rule); }}
+  a.story {{ position: relative; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(2rem, 6vw, 7rem); align-items: center;
+    padding: clamp(2.6rem, 5.4vw, 5.6rem) var(--gutter); border-top: 1px solid var(--rule); }}
   a.story[hidden] {{ display: none; }}
-  .story > * {{ position: relative; }}
-  .story h3 {{ font-size: clamp(2.1rem, 3.9vw, 3.6rem); line-height: 1; }}
-  .story h3.t-m {{ font-size: clamp(1.9rem, 3.3vw, 3rem); }}
-  .story h3.t-s {{ font-size: clamp(1.6rem, 2.5vw, 2.25rem); line-height: 1.06; }}
-  .story p.hook {{ font-size: 1.08rem; line-height: 1.5; color: var(--mist); max-width: 38rem; margin: 1rem 0 1.1rem; }}
-  .story.plain {{ grid-template-columns: minmax(0, 1fr); padding-block: clamp(1.8rem, 2.8vw, 2.6rem); }}   /* nothing to draw: the headline takes the full width */
-  .story.plain h3 {{ max-width: 24em; }}
+  .story h3 {{ font-size: clamp(2.5rem, 5.2vw, 5.2rem); line-height: .95; }}
+  .story h3.t-m {{ font-size: clamp(2.1rem, 4vw, 3.9rem); line-height: .98; }}
+  .story h3.t-s {{ font-size: clamp(1.7rem, 2.7vw, 2.5rem); line-height: 1.04; }}
+  .story p.hook {{ font-size: 1.08rem; line-height: 1.5; color: var(--mist); max-width: 36rem; margin: 1.2rem 0 1.1rem; }}
+  .story .hook, .story .meta {{ position: relative; z-index: 2; }}   /* small text stays at full strength outside the light */
+  /* nothing to draw: a quieter, shorter row, headline on the left and the rest on the right */
+  .story.plain {{ grid-template-columns: minmax(0, 1fr); padding-block: clamp(1.9rem, 2.6vw, 2.6rem); }}
+  .story.plain .words {{ display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(2rem, 6vw, 7rem); grid-template-rows: auto 1fr; align-items: start; }}
+  .story.plain h3 {{ grid-row: 1 / span 2; font-size: clamp(1.7rem, 2.9vw, 2.8rem); line-height: 1.02; }}
+  .story.plain h3.t-s {{ font-size: clamp(1.5rem, 2.2vw, 2.1rem); line-height: 1.08; }}
+  .story.plain p.hook {{ grid-column: 2; margin-top: .2rem; }}
+  .story.plain .meta {{ grid-column: 2; }}
   .story .side {{ min-width: 0; }}
-  .story .side .art {{ max-height: 15rem; }}
+  .story .side .art {{ --tall: 19rem; }}
   .figure {{ display: block; font-weight: 800; letter-spacing: -.045em; line-height: .9; white-space: nowrap; container-type: inline-size; }}
   .figure b {{ font-weight: 800; display: block; font-size: 4.5rem; }}
   @supports (width: 1cqw) {{ .figure b {{ font-size: min(8rem, calc(100cqw / var(--w))); }} }}
   .figure small {{ display: block; font-size: clamp(1.4rem, 2.4vw, 2rem); letter-spacing: -.02em; margin-top: .25em; }}
 
-  /* the lamp: lit rows are white with a pool of light, the others wait in grey */
-  a.story::before {{ content: ''; position: absolute; left: -12%; top: 50%; width: min(64rem, 92%); height: 26rem; margin-top: -13rem; opacity: 0; transition: opacity 420ms var(--ease-out);
-    background: radial-gradient(closest-side, rgba(255, 224, 138, .2), rgba(255, 224, 138, .07) 55%, transparent); pointer-events: none; }}
-  .lamp .story h3, .lamp .figure {{ color: var(--haze); transition: color 320ms var(--ease-out); }}
-  .lamp .story .art .on {{ opacity: .42; transition: opacity 320ms var(--ease-out); }}
-  .lamp .story.lit h3, .lamp .story.lit .figure, .story:focus-visible h3, .lamp .story:focus-visible .figure {{ color: #FFFFFF; }}
-  .lamp .story.lit .art .on, .lamp .story:focus-visible .art .on {{ opacity: 1; }}
-  .lamp .story.lit::before, .story:focus-visible::before {{ opacity: 1; }}
+  /* the beam. Two layers one screen high stay put while the stories pass: `warm` glows behind the words, `dark` lies over them and
+     turns down everything outside the light. With a mouse the light follows the pointer; on a phone it is a band across the screen. */
+  .warm, .dark {{ position: sticky; top: 0; display: block; height: 100vh; margin-bottom: -100vh; pointer-events: none; --mx: 32vw; --my: 46vh; }}
+  .warm {{ z-index: -1; background: radial-gradient(ellipse 120vw 34vh at 50% 46%, rgba(255, 224, 138, .15), transparent); }}
+  .dark {{ z-index: 1; mix-blend-mode: multiply; background: linear-gradient(#7E8492 6%, #FFFFFF 27%, #FFFFFF 64%, #7E8492 86%); }}
+  @media (hover: hover) and (pointer: fine) {{
+    .warm {{ background: radial-gradient(ellipse 44rem 24rem at var(--mx) var(--my), rgba(255, 224, 138, .22), rgba(255, 224, 138, .08) 50%, transparent); }}
+    .dark {{ background: radial-gradient(ellipse max(78vw, 54rem) 27rem at var(--mx) var(--my), #FFFFFF 52%, #B0B5C0 78%, #7E8492); }}
+  }}
+  .feed .art .off, .feed .art .bed {{ stroke: var(--haze); }}   /* so that what is missing is still seen outside the light */
   a.story:focus-visible {{ outline-offset: -6px; }}
-  @media (forced-colors: active) {{ .lamp .story h3, .lamp .figure {{ color: CanvasText; }} a.story::before {{ display: none; }} }}
+  @media (forced-colors: active) {{ .warm, .dark {{ display: none; }} }}
 
   @media (max-width: 52rem) {{
     .hero.with-media {{ grid-template-columns: 1fr; }} .hero-media-wrap {{ max-width: 24rem; }}
-    a.story {{ grid-template-columns: minmax(0, 1fr); row-gap: 1.6rem; }}
-    .story .side {{ order: -1; max-width: 22rem; }}
+    .hero-body {{ grid-template-columns: minmax(0, 1fr); }}
+    a.story, .story.plain .words {{ grid-template-columns: minmax(0, 1fr); row-gap: 1.6rem; }}
+    .story.plain .words {{ display: block; }} .story.plain p.hook {{ margin-top: 1rem; }}
+    .story .side {{ order: -1; max-width: 26rem; }}
     .figure b {{ font-size: clamp(3.4rem, 17vw, 5.5rem) !important; }}
   }}
 
@@ -170,32 +188,66 @@ _PAGE = """<!DOCTYPE html>
       }});
     }});
   }}
-  /* carry the lamp: to the row under the pointer, else to the row nearest the middle of the screen */
   if (feed) {{
-    document.body.classList.add('lamp');
-    var held = null, queued = false;
-    var light = function(st) {{ var was = feed.querySelector('.lit'); if (was !== st) {{ if (was) was.classList.remove('lit'); if (st) st.classList.add('lit'); }} }};
-    var nearest = function() {{
-      queued = false;
-      if (held && held.isConnected && !held.hidden) return light(held);
-      var mid = innerHeight / 2, best = null, gap = 1e9;
-      feed.querySelectorAll('.story:not([hidden])').forEach(function(st) {{
-        var r = st.getBoundingClientRect(), d = r.top > mid ? r.top - mid : r.bottom < mid ? mid - r.bottom : 0;
-        if (d < gap) {{ gap = d; best = st; }}
-      }});
-      /* one light at a time: while the lead's drawing still holds the middle of the screen, no row is lit */
-      var lead = document.querySelector('.hero');
-      light(lead && lead.getBoundingClientRect().bottom > mid ? null : best);
-    }};
-    var soon = function() {{ if (!queued) {{ queued = true; requestAnimationFrame(nearest); }} }};
-    addEventListener('scroll', soon, {{passive: true}}); addEventListener('resize', soon);
-    if (matchMedia('(hover: hover)').matches) {{
-      feed.addEventListener('pointerover', function(e) {{ held = e.target.closest('.story'); soon(); }});
-      feed.addEventListener('pointerleave', function() {{ held = null; soon(); }});
+    /* a drawing plays once, when its story first comes into the light */
+    if ('IntersectionObserver' in window) {{
+      var stage = new IntersectionObserver(function(es) {{
+        es.forEach(function(e) {{
+          if (!e.isIntersecting) return;
+          e.target.classList.remove('wait'); if (!e.target.dataset.seen) e.target.classList.add('play');
+          stage.unobserve(e.target);
+        }});
+      }}, {{rootMargin: '0px 0px -34% 0px'}});
+      var watch = function() {{
+        feed.querySelectorAll('.side:not([data-watched])').forEach(function(d) {{
+          d.dataset.watched = '1'; if (d.querySelector('.art')) {{ d.classList.add('wait'); stage.observe(d); }}
+        }});
+      }};
+      watch(); new MutationObserver(watch).observe(feed, {{childList: true}});
     }}
-    if (fl) fl.addEventListener('click', soon);
-    nearest();
+    /* the light follows the pointer, a little behind it, and goes to whatever the keyboard reaches */
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) {{
+      var layers = feed.querySelectorAll('.warm, .dark'), x = innerWidth * .32, y = innerHeight * .46, tx = x, ty = y, moving = false;
+      var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var step = function() {{
+        x += (tx - x) * (still ? 1 : .16); y += (ty - y) * (still ? 1 : .16);
+        layers.forEach(function(l) {{ l.style.setProperty('--mx', x.toFixed(1) + 'px'); l.style.setProperty('--my', y.toFixed(1) + 'px'); }});
+        moving = Math.abs(tx - x) + Math.abs(ty - y) > .5;
+        if (moving) requestAnimationFrame(step);
+      }};
+      /* the layers sit at the feed's top until they stick, so the light's height in them changes as the page scrolls */
+      var px = x, py = y, above = function() {{ return Math.max(0, feed.getBoundingClientRect().top); }};
+      var go = function() {{ if (!moving) {{ moving = true; requestAnimationFrame(step); }} }};
+      var aim = function(nx, ny) {{ px = nx; py = ny; tx = px; ty = py - above(); go(); }};
+      var keep = function() {{ var t = py - above(); y += t - ty; ty = t; go(); }};
+      addEventListener('scroll', keep, {{passive: true}}); addEventListener('resize', keep); keep();
+      addEventListener('pointermove', function(e) {{ if (e.pointerType !== 'touch') aim(e.clientX, e.clientY); }}, {{passive: true}});
+      feed.addEventListener('focusin', function(e) {{
+        if (!e.target.matches(':focus-visible')) return;
+        var r = e.target.getBoundingClientRect(); aim(r.left + r.width * .3, r.top + r.height / 2);
+      }});
+    }}
   }}
+
+  /* opening a story carries its headline and drawing into it; coming back sets them down again */
+  function carry(path) {{
+    document.querySelectorAll('[data-carried]').forEach(function(n) {{ n.style.viewTransitionName = ''; n.removeAttribute('data-carried'); }});
+    var from = path && [].find.call(document.querySelectorAll('a.story, a.hero'), function(a) {{ return a.pathname === path && !a.hidden; }});
+    if (!from) return;
+    var art = [].find.call(from.querySelectorAll('.art'), function(a) {{ return a.getBoundingClientRect().width; }});
+    [[from.querySelector('h2, h3'), 'story-title'], [art, 'story-art']].forEach(function(p) {{
+      if (p[0]) {{ p[0].style.viewTransitionName = p[1]; p[0].setAttribute('data-carried', ''); }}
+    }});
+  }}
+  addEventListener('pageswap', function(e) {{ if (e.viewTransition && e.activation) carry(new URL(e.activation.entry.url).pathname); }});
+  addEventListener('pagereveal', function(e) {{
+    if (!e.viewTransition || !window.navigation || !navigation.activation || !navigation.activation.from) return;
+    carry(new URL(navigation.activation.from.url).pathname);
+    var hero = document.querySelector('.hero'), side = document.querySelector('.side [data-carried]');
+    if (hero) hero.classList.remove('play');
+    if (side) side.parentNode.dataset.seen = '1';   /* just read: its lights have already gone out */
+    e.viewTransition.finished.then(function() {{ carry(null); }});
+  }});
 
   var vids = document.querySelectorAll('video.hero-media');
   if (!vids.length || !('IntersectionObserver' in window)) return;
@@ -282,12 +334,14 @@ def _hero_html(item, contact_handle):
                  f'<source src="/reel/{item["reel_id"]}.mp4#t=0.1" type="video/mp4"></video></div>')
     art = None if media else art_for(item.get("id"))
     note = f'<p class="art-note">{_esc(art.note)}</p>' if art and art.note else ""
+    words = _esc(article.title) if art else " ".join(f'<span class="w" style="--n:{n}">{_esc(w)}</span>' for n, w in enumerate(article.title.split()))
+    kind = " with-media" if media else "" if art else " bare"
     return (
-        f'<a class="hero{" with-media" if media else ""}" href="/a/{slug}">{svg(art) + note if art else ""}'
-        f'<div class="hero-body"><h2 class="{title_size(article.title)}{"" if art or media else " pool"}">{_esc(article.title)}</h2>'
-        f'<p class="hook">{_esc(_summary(article))}</p>'
+        f'<a class="hero play{kind}" href="/a/{slug}">{f"<div>{svg(art, head=True)}{note}</div>" if art else ""}'
+        f'<div class="hero-body"><h2 class="{title_size(article.title)}{"" if art or media else " pool"}">{words}</h2>'
+        f'<div><p class="hook">{_esc(_summary(article))}</p>'
         f'<p class="meta">{status_block(article.confidence_label, date)}</p>'
-        f'<span class="go">Read the evidence</span>'
+        f'<span class="go">Read the evidence</span></div>'
         f'</div>{media}</a>'
     )
 
@@ -302,7 +356,8 @@ def _story_html(item, contact_handle):
     tier = _CONF_TIER.get(article.confidence_label.lower(), "standard")
     reel = '<span class="when">With video</span>' if item.get("reel_id") else ""   # a poster outlives its video
     meta = f'<p class="meta">{status_block(article.confidence_label, date)}{reel}</p>'
-    heading = f'<h3 class="{title_size(article.title)}">{_esc(article.title)}</h3>'
+    title = article.title or article.hook   # one old story (319) has no headline of its own
+    heading = f'<h3 class="{title_size(title)}">{_esc(title)}</h3>'
     hook = f'<p class="hook">{_esc(_summary(article))}</p>' if tier != "compact" else ""
     art = art_for(item.get("id"))
     side = svg(art) if art else _figure_html(article.title)
@@ -365,8 +420,8 @@ def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, s
     empty = '<p class="empty">First stories coming soon.</p>'
     if page > 1:  # later pages are just the grid, no lead
         grid = [g for g in (_story_html(i, contact_handle) for i in items) if g]
-        return out(f'<div class="bar"><h2>Older stories, page {page}</h2><a class="backlink" href="/">Latest stories</a></div>'
-                   '<div class="feed">\n' + "\n".join(grid) + "\n</div>" + pager if grid else empty)
+        return out(f'<div class="bar"><h2>Older stories, page {page}</h2><a class="backlink" href="/">Latest stories</a></div>' +
+                   _FEED_OPEN + "\n".join(grid) + "\n</div>" + pager if grid else empty)
     if not items:
         return out(empty)
     hero_idx = _first_titled_index(items, contact_handle)
@@ -375,5 +430,5 @@ def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, s
     grid = [g for g in (_story_html(i, contact_handle) for i in rest) if g]
     body = hero_html
     if grid:
-        body += f'<div class="bar"><h2>Latest stories</h2>{_filters(rest, contact_handle)}</div><div class="feed">\n' + "\n".join(grid) + "\n</div>"
+        body += f'<div class="bar"><h2>Latest stories</h2>{_filters(rest, contact_handle)}</div>' + _FEED_OPEN + "\n".join(grid) + "\n</div>"
     return out(body + pager if body else empty)

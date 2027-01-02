@@ -46,7 +46,9 @@ The case-file direction below now applies only to carousel slides and older reel
 - When a drawing stands for a figure, its lit and unlit parts match the true share, and a note says what one part is worth.
 - Night `#07080B` ground, White headlines and figures, Lamp `#FFE08A` only for lit evidence, the marked words of a source and the name,
   Mist `#C5C9D3` supporting text, Haze `#9AA0AD` dates, Off `#6B7489` outlines only, never text. No red, green or orange.
-- One lit thing per screen. On the front page the light follows the reader from story to story.
+- One lit thing per screen. On the front page a beam of light follows the pointer, or crosses the middle of a phone, and the stories pass through it.
+- One piece of motion, used everywhere: every light comes on from left to right, then the missing ones go out. It plays once. No fade-and-rise
+  reveals, parallax, bounces or loops. With reduced motion the drawing is simply there in its final state.
 - Schibsted Grotesk: 800 for headlines, set tight; 400 to 600 for text. No serif, typewriter face or spaced capitals.
 - A story with no drawing shows its headline in one pool of light. Never invent a picture. Drawings are added by hand in `publishing/lightart.py`.
 - Reading pages: white with Night text in light mode, Night with `#E6E8EE` text in dark mode. Story headers and the front page are always Night.
