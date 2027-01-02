@@ -124,7 +124,11 @@ def t_bold_look():
                         ("The ₹1.44-lakh-crore number nobody can find", ("₹1.44", "lakh crore")),
                         ("Over 2024–25, 48% of it was short", ("48%", "")), ("Only 9 per cent was paid", ("9%", "")),
                         ("In 2026, 14 mills came up short", None), ("Section 17A, explained", None), ("What $600 million bought", None),
-                        ("On 10 November 2026, 22 people died", None), ("Report 5/2026 and WP-1,234", None), ("", None)]:
+                        ("On 10 November 2026, 22 people died", None), ("Report 5/2026 and WP-1,234", None), ("", None),
+                        ("₹1,500-2,000 crore for a port", None), ("₹2 to 3 crore lost", None), ("State owes ₹500 cr", None),
+                        ("Debt hits ₹3 lakh cr", None), ("₹1.5 trillion debt", None), ("₹500 കോടി എവിടെ", None), ("Classes 10,12 postponed", None),
+                        ("Articles 14,19 and 21", None), ("On January 1,2026 the rule changed", None), ("10 to 15% of wards", None),
+                        ("US $ 1.5 billion deal", None), ("₹20 bn loan", None), ("Rs 4,000 a month", None), ("₹50,000 per day, unpaid", ("₹50,000", ""))]:
         check(f"{title[:44]!r}", key_figure(title) == want, str(key_figure(title)))
     import io
     from PIL import Image
@@ -134,6 +138,45 @@ def t_bold_look():
     for title in ("Ok", "The ₹2,033 crore seizure", "തെളിവ് news", "Word " * 60, "Ünusual ŵords"):
         cover, card = Image.open(io.BytesIO(render_cover(title, 7))), Image.open(io.BytesIO(render_card(title, "Confirmed")))
         check(f"{title[:20]!r} draws at the right size", cover.size == (1080, 1920) and card.size == (1200, 630))
+
+
+    from publishing.feedpage import _summary
+    from publishing.parser import parse_article
+    lead = "The auditors spent four months in the district and wrote down what every contractor had been paid, which was "
+    for rest in ("Rs. 500 a day.", "checked by Dr. K. Nair.", "listed in No. 12 of the annex."):
+        check(f"a summary is not cut at {rest[:22]!r}", _summary(parse_article(f"# T\n\n{lead}{rest} Then more.")) == lead + rest)
+
+
+def _status(path):
+    srv = start(Path(tempfile.mkdtemp()), 0)
+    try:
+        return urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}{path}").status
+    except urllib.error.HTTPError as e:
+        return e.code
+    finally:
+        srv.shutdown()
+
+
+def t_cover_route():
+    print("\na drawn cover is public only once its reel is being posted:")
+    import io
+    from PIL import Image
+    from publishing import reelcover
+    from shared import db
+    run = db.save_run("v", "t", "l", "PASS", draft_text="# Wards without a doctor\n\nText.", status="pending")
+    rid = db.save_reel(run, b"not a video", "c")
+    got = {}
+    for status in ("ready", "killed", "posting", "posted"):
+        db.update_reel(rid, status=status)
+        got[status] = _status(f"/reel/{rid}-cover.jpg")
+    check("only posting and posted", got == {"ready": 404, "killed": 404, "posting": 200, "posted": 200}, str(got))
+    plain, real = reelcover.cover_for_reel(rid), db.get_belief
+    db.get_belief = lambda _: {"label": "This piece argues a view."}
+    try:
+        argued = reelcover.cover_for_reel(rid)
+    finally:
+        db.get_belief = real
+    check("a piece that argues a view says so on its cover", argued != plain and Image.open(io.BytesIO(argued)).size == (1080, 1920))
 
 
 def t_cover():
@@ -171,6 +214,7 @@ if __name__ == "__main__":
     t_sources()
     t_pages()
     t_bold_look()
+    t_cover_route()
     t_cover()
     print(f"\n{len(_fails)} failed" if _fails else "\nall passed")
     sys.exit(1 if _fails else 0)

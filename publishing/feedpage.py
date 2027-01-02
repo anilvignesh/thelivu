@@ -165,7 +165,7 @@ _PAGE = """<!DOCTYPE html>
       }});
     }});
   }}
-  var vids = document.querySelectorAll('video.hero-media, video.story-media');
+  var vids = document.querySelectorAll('video.hero-media');
   if (!vids.length || !('IntersectionObserver' in window)) return;
   var io = new IntersectionObserver(function(entries) {{
     entries.forEach(function(e) {{
@@ -194,31 +194,37 @@ def _parsed(item, contact_handle):
     return article, slug, date or "recently"
 
 
-_NUMBER = re.compile(r"(?P<rs>₹\s?)?(?P<n>\d[\d,]*(?:\.\d+)?)(?P<pct>\s?%|\s+per\s?cent\b)?(?P<unit>(?:[-\s]+(?:lakh|crore|tonnes?|million|billion))*)", re.IGNORECASE)
+_NUMBER = re.compile(r"(?P<rs>₹\s?)?(?P<n>\d{1,3}(?:,\d{2,3})*,\d{3}|\d+)(?P<dec>\.\d+)?(?P<pct>\s?%|\s+per\s?cent\b)?"
+                     r"(?P<unit>(?:[-\s]+(?:lakh|crore|tonnes?|million|billion)\b)*)", re.IGNORECASE)
+# What, standing before or after a number, means it is not the whole amount: a range or list, a unit we do not draw, another currency.
+_NOT_BEFORE = re.compile(r"(?:[\w.,/–$€£-]|[$€£]\s*|\d\s*(?:%|lakh|crore)?\s*(?:[-–—/]|to|or|and)\s*|\b(?:Rs\.?|INR|USD|section|article|rule|clause|no\.)\s*)$", re.IGNORECASE)
+_NOT_AFTER = re.compile(r"[\w/–]|[,.]\d|\s*(?:[-–—/]|to|or|and)\s*₹?\s?\d|[-\s]+(?:crs?|lakhs|crores|lacs?|bn|mn|trillion|thousand|hundred|k|m|b)\b|\s*[^\x00-\u024f\u2000-\u206f]", re.IGNORECASE)
 
 
 def key_figure(title):
     """(number, unit) for the headline's telling figure, or None. Telling means money, a share, a lakh or crore, or a count with
-    a comma in it. Years, dates, section numbers and small counts are left in the sentence. The first one in the headline wins."""
-    for m in _NUMBER.finditer(title or ""):
-        number, unit = m["n"].rstrip(","), re.sub(r"[-\s]+", " ", m["unit"]).strip()
-        if m.start() and (title[m.start() - 1].isalnum() or title[m.start() - 1] in ".,/-–$€£"):
-            continue   # the tail of something longer: "WP-1,234", "$15 billion"
-        if title[m.end():m.end() + 1].isalnum() or title[m.end():m.end() + 1] in ("/", "–"):
-            continue   # "2024–25", "12th"
-        if m["rs"] or m["pct"] or unit or "," in number:
-            return ("₹" if m["rs"] else "") + number + ("%" if m["pct"] else ""), unit
+    a comma in it. The first one wins. Anything doubtful gives None: no figure is better than a wrong one in giant type."""
+    title = title or ""
+    for m in _NUMBER.finditer(title):
+        if _NOT_BEFORE.search(title[:m.start()]) or _NOT_AFTER.match(title[m.end():]):
+            continue
+        unit = re.sub(r"[-\s]+", " ", m["unit"]).strip()
+        if m["rs"] or m["pct"] or unit or "," in m["n"]:
+            return ("₹" if m["rs"] else "") + m["n"] + (m["dec"] or "") + ("%" if m["pct"] else ""), unit
     return None
 
 
+_SENTENCE_END = re.compile(r"(?<![\s.(][A-Za-z])(?<!\b(?:Rs|Dr|Mr|Ms|No|St|Sr|Jr|vs|Co|Lt))(?<!\b(?:Mrs|Nos|Ltd|Smt|Gen|Col|Art|Sec))(?<!\bProf)[.!?][\"”’]?(?=\s|$)", re.IGNORECASE)
+
+
 def _summary(article):
-    """The story's own opening, one to three sentences. The hook (often just the first subheading) is the fallback."""
+    """The story's own opening: whole sentences, at least 90 characters of them. The hook, often just the first subheading, is the fallback."""
     for b in article.blocks:
         text = strip_inline(b.text) if b.type == "paragraph" else ""
         if not text or b.text.lstrip().startswith("*") or text.startswith("Confidence:"):
             continue
-        end = re.search(r'(?<=[.!?])["”’]?(?=\s|$)', text[90:])
-        return text[:90 + end.end()] if end else text
+        end = _SENTENCE_END.search(text, 90)
+        return text[:end.end()] if end else text
     return article.hook
 
 
@@ -262,7 +268,7 @@ def _story_html(item, contact_handle):
         return None
     article, slug, date = parsed
     tier = _CONF_TIER.get(article.confidence_label.lower(), "standard")
-    reel = '<span class="when">With video</span>' if item.get("reel_id") or item.get("poster_id") else ""
+    reel = '<span class="when">With video</span>' if item.get("reel_id") else ""   # a poster outlives its video
     meta = f'<p class="meta">{status_block(article.confidence_label, date)}{reel}</p>'
     heading = f'{_figure_html(article.title)}<h3 class="{title_size(article.title)}">{_esc(article.title)}</h3>'
     hook = f'<p class="hook">{_esc(_summary(article))}</p>' if tier != "compact" else ""
