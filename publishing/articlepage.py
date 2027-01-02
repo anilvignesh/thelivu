@@ -35,6 +35,8 @@ def make_slug(run_id, headline):
 def _inline(s):
     """Inline markdown → HTML, escaped first so markup in source text is inert."""
     s = html.escape(s, quote=False)
+    # underscores and asterisks inside an address are part of it, not emphasis
+    s = re.sub(r"https?://[^\s<]+", lambda m: re.sub(r"[*_](?=[*_]*[\w/])", lambda c: {"*": "\x01", "_": "\x02"}[c.group()], m.group()), s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"__(.+?)__", r"<strong>\1</strong>", s)
     s = re.sub(r"\*(.+?)\*", r"<em>\1</em>", s)
@@ -53,7 +55,7 @@ def _inline(s):
             url, end = url[:-1], ")" + end
         host = re.sub(r"^www\.", "", url.split("/")[2])
         return f'<a href="{url.replace(chr(34), "&quot;")}">{host}</a>{end}'
-    return re.sub(r"\[([^\]]+?)\]\(([^)\s]+?)\)|(https?://[^\s<]+)", link, s)
+    return re.sub(r"\[([^\]]+?)\]\(([^)\s]+?)\)|(https?://(?:(?!,https?://)[^\s<])+)", link, s).replace("\x01", "*").replace("\x02", "_")
 
 
 _SOURCES = re.compile(r"^[*_\s]*Sources?:[*_\s]*(?=\S)", re.IGNORECASE)

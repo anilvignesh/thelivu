@@ -49,6 +49,14 @@ def t_contact():
     out = prepare_for_publish("# T\n\nDrafted with AI assistance.\n\nBody cut off", "@desk")
     check("a draft that discloses only at the top still gets the contact",
           out.endswith("We correct openly — @desk.") and out.count("Drafted with AI") == 1, out)
+    for before, after in (("— [contact] Sources: CAG; The Hindu. Drafted with AI assistance.", "@desk. Sources: CAG; The Hindu. Drafted"),
+                          ("— [contact]! Sources: CAG.", "@desk. Sources: CAG."), ("— [contact] | Sources: CAG.", "@desk. | Sources: CAG."),
+                          ("— [Thelivu's\ncorrections line].\n\nNext part.", "@desk.\n\nNext part.")):
+        out = prepare_for_publish("# T\n\nDrafted with AI assistance. Spotted an error? We correct openly " + before, "@desk")
+        check("kept after the contact: " + after[7:30].strip(), after in out, out)
+    for lead in ("**Spotted an error?** We correct openly", "Spot an error? we correct openly", "Spotted an error? We correct\nopenly"):
+        out = prepare_for_publish(f"# T\n\nDrafted with AI assistance. {lead} — bad@x.in.", "@desk")
+        check("replaced: " + lead[:22], "bad@" not in out and out.count("@desk") == 1, out)
     once = prepare_for_publish("# T\n\nBody.\n\nSpotted an error? We correct openly — @someone. Drafted with AI assistance.", "instagram.com/desk.x")
     check("an address with dots in it survives a second pass",
           once.count("— instagram.com/desk.x. Drafted") == 1 and prepare_for_publish(once, "instagram.com/desk.x") == once, once)
@@ -63,6 +71,9 @@ def t_sources():
     check("an address in brackets keeps the bracket out", _inline("(see https://www.a.in/b)") == '(see <a href="https://www.a.in/b">a.in</a>)')
     check("a markdown link is linked once", _inline("[CAG](https://a.in/b)") == '<a href="https://a.in/b">CAG</a>')
     check("an address as link text is linked once", _inline("[https://a.in/b](https://a.in/b)").count("<a ") == 1)
+    check("underscores stay in an address", 'href="https://x.in/a__b__c"' in _inline("**See** https://x.in/a__b__c") and "<strong>See" in _inline("**See** https://x.in/a__b__c"))
+    check("a bold address is still bold", _inline("**https://x.in/a**") == '<strong><a href="https://x.in/a">x.in</a></strong>', _inline("**https://x.in/a**"))
+    check("two addresses joined by a comma are two links", _inline("https://a.in/b,https://c.in/d").count("<a ") == 2)
     check("markup is inert", "<script" not in _inline("https://a.in/<script>x"), _inline("https://a.in/<script>x"))
     page = _blocks_to_html(parse_blocks(
         "*Sources: The News Minute (arrest; remand) — https://tnm.in/a; *The Hindu*, 3 Oct. Drafted with AI assistance, x.*"))

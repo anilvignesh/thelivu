@@ -13,6 +13,8 @@ SITE_LINE = "Every claim checked against its sources."
 
 def _face(text):
     """Archivo, or Noto Serif when the headline holds a character our small Archivo cut lacks (it would print as a box)."""
+    if any("\u0d00" <= c <= "\u0d7f" for c in text):
+        return ML
     font = _font(ARCHIVO, 40)
     box = bytes(font.getmask("\uffff"))
     return SERIF_BOLD if any(not c.isspace() and bytes(font.getmask(c)) == box for c in set(text)) else ARCHIVO

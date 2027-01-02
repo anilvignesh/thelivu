@@ -202,7 +202,10 @@ FOOTER = (
 
 # "Spotted an error? We correct openly — <anything up to the end of the sentence>". The contact is a fact about the
 # desk, so code states it: writers have published "[Thelivu's corrections line]" and addresses that do not exist.
-_CONTACT_LINE = re.compile(r"(Spotted an error\?\s*We correct openly)(?:(?!\.(?:\s|\*|_|$))[^\n])*\.?", re.IGNORECASE)
+# It stops at the sentence's end, a break, or the next part of the footer, so nothing but the contact is replaced.
+_CONTACT_LINE = re.compile(
+    r"([*_]*Spot(?:ted)?\s+an\s+error\?[*_]*\s+We\s+correct\s+openly)[*_]*"
+    r"(?:(?![.!](?:[\s*_]|$)|\s*\||\s*\n\s*\n|\s+Sources?:|\s+Drafted\s+with|[*_]+\s*(?:\n|$))[\s\S]){0,200}[.!]?", re.IGNORECASE)
 
 
 def prepare_for_publish(md, contact):
@@ -216,7 +219,7 @@ def prepare_for_publish(md, contact):
     # append the standalone footer when it is genuinely absent (avoid doubling).
     if "Drafted with AI assistance" not in text:
         text += FOOTER
-    elif "We correct openly" not in text:  # the disclosure can sit in the opening, with the ending cut off
+    elif not _CONTACT_LINE.search(text):  # the disclosure can sit in the opening, with the ending cut off
         text += "\n\n—\nSpotted an error? We correct openly — [contact]."
     text = _CONTACT_LINE.sub(lambda m: f"{m.group(1)} — {contact}.", text)
     return text.replace("[contact]", contact)

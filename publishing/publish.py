@@ -313,7 +313,11 @@ def post_reel_run(reel_id, progress=None):
     from publishing.instagram import publish_reel
     from shared.db import claim_reel_for_post, get_reel_poster
     try:
-        has_cover = bool(get_reel_poster(reel_id))
+        # posters stored before January 2027 are 540px stills taken before the title appears; the time offset beats them
+        import io
+        from PIL import Image
+        poster = get_reel_poster(reel_id)
+        has_cover = bool(poster) and Image.open(io.BytesIO(bytes(poster))).width >= 1080
     except Exception:
         has_cover = False
     cover_url = f"{SLIDE_SERVER_BASE_URL.rstrip('/')}/reel/{reel_id}.jpg" if has_cover else ""
