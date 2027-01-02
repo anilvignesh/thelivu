@@ -362,7 +362,7 @@ async def cmd_scoutnow(update: Update, context: ContextTypes.DEFAULT_TYPE):
     kv_set("force_scout_run", "1")
     await update.message.reply_text(
         "Signalled the agent to run a source scout now.\n"
-        "Proposals will arrive in a few minutes — watch this chat."
+        "New suggestions land in /inbox in a few minutes."
     )
     log.info("Source scout signalled via /scoutnow")
 
@@ -550,10 +550,20 @@ def _inbox_text(item, n, total):
 
 def _inbox_link(item):
     """A page with what there is to read for this item, or ''. Opens inside Telegram."""
-    if item["kind"] not in ("draft", "held", "halted"):
+    if item["kind"] == "longform":
+        from shared.db import longform_item
+        row = longform_item(item["id"]) or {}
+        if item["state"] == "rendered":
+            return f"https://youtu.be/{row['youtube_video_id']}" if row.get("youtube_video_id") else ""
+        body = row.get("script_text")
+    elif item["kind"] == "dig":
+        from shared.db import get_dig_updates
+        body = "\n\n".join(u["body"] or "" for u in get_dig_updates(item["id"])[-3:])
+    elif item["kind"] in ("draft", "held", "halted"):
+        run = get_run(item["id"]) or {}
+        body = "\n\n".join(t for t in (run.get("draft_text"), run.get("review_text") or run.get("verification_report")) if t)
+    else:
         return ""
-    run = get_run(item["id"]) or {}
-    body = "\n\n".join(t for t in (run.get("draft_text"), run.get("review_text") or run.get("verification_report")) if t)
     if not body:
         return ""
     try:
@@ -588,7 +598,7 @@ async def _inbox_show(message, item, all_items):
             text += f'\n\n{len(urls)} slides, first one: {urls[0]}'
     link = await asyncio.to_thread(_inbox_link, item)
     if link:
-        text += f'\n\n▸ <a href="{html.escape(link, quote=True)}">Read it</a>'
+        text += f'\n\n▸ <a href="{html.escape(link, quote=True)}">{"Watch it" if item["kind"] == "longform" and item["state"] == "rendered" else "Read it"}</a>'
     await message.chat.send_message(text, parse_mode="HTML", reply_markup=kb)
 
 
@@ -639,11 +649,11 @@ async def _handle_inbox(query):
     elif action == "inboxold" and payload in inbox.BULK:
         hit = inbox.old(payload, await asyncio.to_thread(inbox.items))
         if not hit:
-            await query.message.reply_text("Those are already dealt with.")
+            await query.message.chat.send_message("Those are already dealt with.")
             return
         token = await asyncio.to_thread(inbox.offer_clear, payload, hit)
         names = "\n".join(f"#{i['id']} {i['since'].strftime('%d %b')} {i['title'][:70]}" for i in hit)
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"These {len(hit)} {inbox.label(payload, len(hit))} are more than {inbox.OLD_DAYS} days old:\n\n{names}",
             reply_markup=InlineKeyboardMarkup([[
                 InlineKeyboardButton(f"Clear these {len(hit)}", callback_data=f"inboxclear_{token}"),
@@ -658,12 +668,12 @@ async def _handle_inbox(query):
         except Exception:                                    # noqa: BLE001
             pass
         if n is None:
-            await query.message.reply_text("That list has expired. Send /inbox again.")
+            await query.message.chat.send_message("That list has expired. Send /inbox again.")
         elif action == "inboxclear":
-            await query.message.reply_text(f"Cleared {n}.", reply_markup=InlineKeyboardMarkup([[
+            await query.message.chat.send_message(f"Cleared {n}.", reply_markup=InlineKeyboardMarkup([[
                 InlineKeyboardButton("Undo", callback_data=f"inboxundo_{payload}")]]))
         else:
-            await query.message.reply_text(f"Put back {n}.")
+            await query.message.chat.send_message(f"Put back {n}.")
         log.info("inbox %s %s: %s", action, payload, n)
 
 
@@ -915,10 +925,10 @@ async def cmd_recheck(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def _request_recheck(message, run_id, note=""):
     run = get_run(run_id)
     if run is None:
-        await message.reply_text(f"Run #{run_id} not found.")
+        await message.chat.send_message(f"Run #{run_id} not found.")
         return
     if run.get("status") not in ("held", "hold", "needs_attention"):
-        await message.reply_text(
+        await message.chat.send_message(
             f"Run #{run_id} isn't held (status: {run.get('status')}). Only held / "
             "needs-attention stories can be re-checked."
         )
@@ -927,7 +937,7 @@ async def _request_recheck(message, run_id, note=""):
         kv_set(f"recheck_note_{run_id}", note[:1500])
     kv_set(f"recheck_asked_{run_id}", "1")      # so the result is sent, not kept for the summary
     update_run(run_id, status="recheck_requested")
-    await message.reply_text(
+    await message.chat.send_message(
         f"Re-check queued for #{run_id}"
         + (" with your direction." if note else ".")
         + " The agent will re-investigate it on its next tick"
@@ -1384,7 +1394,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data.startswith("inbox"):
         await _handle_inbox(query)
         return
-    shown = (query.message.text or query.message.caption or "") if query.message else ""
+    # Telegram hands over an old card without its text, so both are looked up with a default.
+    shown = getattr(query.message, "text", None) or getattr(query.message, "caption", None) or ""
     if not shown.startswith(_INBOX_MARK):
         await _decide(query)
         return
@@ -1400,7 +1411,7 @@ async def _decide(query):
     data = query.data  # e.g. "approve_42" or "investigate_scout"
     parts = data.split("_", 1)
     if len(parts) != 2:
-        await query.message.reply_text("Unrecognised action.")
+        await query.message.chat.send_message("Unrecognised action.")
         return
 
     action, payload = parts
@@ -1413,7 +1424,7 @@ async def _decide(query):
         try:
             qid = int(payload)
         except ValueError:
-            await query.message.reply_text("Bad long-form ID.")
+            await query.message.chat.send_message("Bad long-form ID.")
             return
         if action == "lfscript":
             await _handle_longform_script_ok(query, qid)
@@ -1427,40 +1438,44 @@ async def _decide(query):
         try:
             kv_set("advance_dig_id", str(int(payload)))
         except ValueError:
-            await query.message.reply_text("Bad dig ID.")
+            await query.message.chat.send_message("Bad dig ID.")
             return
         try:
             await query.edit_message_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await query.message.reply_text(
-            f"Advancing dig #{payload} — next step arrives here in ~2 minutes.")
+        await query.message.chat.send_message(
+            f"Advancing dig #{payload} — the next step is saved to the dig in the command center. "
+            "You hear here when it is ready to write.")
         return
     if action == "digpark":
         from shared.db import add_dig_update, update_dig
         dig_id = int(payload)
         update_dig(dig_id, status="parked", next_action_at=None)
         add_dig_update(dig_id, "Parked by the owner from /inbox.", kind="note")
-        await query.message.reply_text(f"Dig #{dig_id} parked.")
+        await query.message.chat.send_message(f"Dig #{dig_id} parked.")
         return
     if action == "digpromote":
+        if kv_get("promote_dig_id") not in (None, "", payload):      # the engine takes one at a time
+            await query.message.chat.send_message(f"Dig #{payload} not sent: another one is being picked up. Try again in a few minutes.")
+            return
         try:
             kv_set("promote_dig_id", str(int(payload)))
         except ValueError:
-            await query.message.reply_text("Bad dig ID.")
+            await query.message.chat.send_message("Bad dig ID.")
             return
         try:
             await query.edit_message_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Promoting dig #{payload} to the pipeline — the draft will come back to your gate.")
         return
     if action == "addsrc":
         try:
             proposal_id = int(payload)
         except ValueError:
-            await query.message.reply_text("Bad proposal ID.")
+            await query.message.chat.send_message("Bad proposal ID.")
             return
         await _handle_addsrc(query, proposal_id)
         return
@@ -1468,7 +1483,7 @@ async def _decide(query):
         try:
             proposal_id = int(payload)
         except ValueError:
-            await query.message.reply_text("Bad proposal ID.")
+            await query.message.chat.send_message("Bad proposal ID.")
             return
         await _handle_skipsrc(query, proposal_id)
         return
@@ -1476,7 +1491,7 @@ async def _decide(query):
         try:
             src_id = int(payload)
         except ValueError:
-            await query.message.reply_text("Bad source ID.")
+            await query.message.chat.send_message("Bad source ID.")
             return
         await _handle_deactivatesrc(query, src_id)
         return
@@ -1484,11 +1499,11 @@ async def _decide(query):
         try:
             carousel_id = int(payload)
         except ValueError:
-            await query.message.reply_text("Bad carousel ID.")
+            await query.message.chat.send_message("Bad carousel ID.")
             return
         carousel = get_carousel_run(carousel_id)
         if carousel is None:
-            await query.message.reply_text(f"Carousel #{carousel_id} not found in database.")
+            await query.message.chat.send_message(f"Carousel #{carousel_id} not found in database.")
             return
         if action == "carouselapprove":
             await _handle_carousel_approve(query, carousel_id, carousel)
@@ -1500,11 +1515,11 @@ async def _decide(query):
         try:
             reel_id = int(payload)
         except ValueError:
-            await query.message.reply_text("Bad reel ID.")
+            await query.message.chat.send_message("Bad reel ID.")
             return
         reel = get_reel(reel_id)
         if reel is None:
-            await query.message.reply_text(f"Reel #{reel_id} not found in database.")
+            await query.message.chat.send_message(f"Reel #{reel_id} not found in database.")
             return
         if action == "reelapprove":
             await _handle_reel_approve(query, reel_id, reel)
@@ -1516,12 +1531,12 @@ async def _decide(query):
     try:
         run_id = int(payload)
     except ValueError:
-        await query.message.reply_text("Bad run ID.")
+        await query.message.chat.send_message("Bad run ID.")
         return
 
     run = get_run(run_id)
     if run is None:
-        await query.message.reply_text(f"Run #{run_id} not found in database.")
+        await query.message.chat.send_message(f"Run #{run_id} not found in database.")
         return
 
     if action == "approve":
@@ -1537,14 +1552,14 @@ async def _decide(query):
             pass
         await _request_recheck(query.message, run_id)
     else:
-        await query.message.reply_text(f"Unknown action: {action}")
+        await query.message.chat.send_message(f"Unknown action: {action}")
 
 
 async def _handle_investigate_scout(query):
     """Queue the latest story-scout brief as a topic for immediate investigation."""
     brief = kv_get("latest_scout_brief")
     if not brief:
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             "No scout brief found in store — the brief may have been overwritten or expired. "
             "Run /scoutnow to get a fresh one."
         )
@@ -1554,7 +1569,7 @@ async def _handle_investigate_scout(query):
     except Exception:
         pass
     queue_topic(f"[SCOUT DIG] {brief[:800]}", source="story-scout-manual")
-    await query.message.reply_text(
+    await query.message.chat.send_message(
         "Scout dig queued for investigation. The agent will pick it up within 2 minutes "
         "and send you the full draft when ready."
     )
@@ -1568,13 +1583,13 @@ async def _handle_addsrc(query, proposal_id):
     except Exception:
         pass
     if source:
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Source added: {source['name']}\n"
             f"It will be picked up on the next RSS cycle."
         )
         log.info("Source approved: %s (#%d)", source["name"], proposal_id)
     else:
-        await query.message.reply_text(f"Proposal #{proposal_id} not found.")
+        await query.message.chat.send_message(f"Proposal #{proposal_id} not found.")
 
 
 async def _handle_skipsrc(query, proposal_id):
@@ -1583,7 +1598,7 @@ async def _handle_skipsrc(query, proposal_id):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await query.message.reply_text(f"Source proposal #{proposal_id} skipped.")
+    await query.message.chat.send_message(f"Source proposal #{proposal_id} skipped.")
     log.info("Source skipped: proposal #%d", proposal_id)
 
 
@@ -1594,22 +1609,22 @@ async def _handle_deactivatesrc(query, src_id):
     except Exception:
         pass
     if ok:
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Source #{src_id} deactivated. It will be skipped from the next RSS cycle."
         )
         log.info("Source #%d deactivated via /sources", src_id)
     else:
-        await query.message.reply_text(f"Source #{src_id} not found.")
+        await query.message.chat.send_message(f"Source #{src_id} not found.")
 
 
 async def _handle_approve(query, run_id, run):
     if run["status"] == "published":
-        await query.message.reply_text(f"Run #{run_id} was already published.")
+        await query.message.chat.send_message(f"Run #{run_id} was already published.")
         return
 
     draft = run.get("draft_text") or ""
     if not draft:
-        await query.message.reply_text(f"Run #{run_id} has no draft text. Cannot publish.")
+        await query.message.chat.send_message(f"Run #{run_id} has no draft text. Cannot publish.")
         return
 
     # The publisher is "deliberately the dumbest stage": it formats, posts, and
@@ -1637,7 +1652,7 @@ async def _handle_approve(query, run_id, run):
             InlineKeyboardButton("🔁 Retry publish", callback_data=f"approve_{run_id}"),
             InlineKeyboardButton("✗ Kill",           callback_data=f"kill_{run_id}"),
         ]])
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Failed to publish run #{run_id}:\n{res.get('error')}\n\nTap Retry to try again.",
             reply_markup=retry_kb)
         log.error("Publish failed for run #%d: %s", run_id, res.get("error"))
@@ -1660,7 +1675,7 @@ async def _handle_approve(query, run_id, run):
         except ValueError:
             channel_link = f"\nt.me/{ch}/{msg_ids[0]}"
 
-    await query.message.reply_text(
+    await query.message.chat.send_message(
         f"Published run #{run_id} ✓ ({how})\n"
         f"{len(msg_ids)} message(s) posted to {TELEGRAM_CHANNEL_ID}.{channel_link}"
     )
@@ -1673,7 +1688,7 @@ async def _handle_kill(query, run_id):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await query.message.reply_text(f"Story #{run_id} killed.")
+    await query.message.chat.send_message(f"Story #{run_id} killed.")
     log.info("Killed run #%d", run_id)
 
 
@@ -1687,7 +1702,7 @@ async def _handle_hold(query, run_id):
         InlineKeyboardButton("🔄 Re-check now", callback_data=f"recheck_{run_id}"),
         InlineKeyboardButton("✗ Kill it",       callback_data=f"kill_{run_id}"),
     ]])
-    await query.message.reply_text(
+    await query.message.chat.send_message(
         f"Story #{run_id} held.\n\nRe-check it when there's more to find, or kill it if it's a dead end.",
         reply_markup=keyboard,
     )
@@ -1696,7 +1711,7 @@ async def _handle_hold(query, run_id):
 
 async def _handle_carousel_approve(query, carousel_id, carousel):
     if carousel["status"] == "posted":
-        await query.message.reply_text(f"Carousel #{carousel_id} was already posted.")
+        await query.message.chat.send_message(f"Carousel #{carousel_id} was already posted.")
         return
 
     # image_url per slide is hosted by the orchestrator right after rendering
@@ -1713,11 +1728,11 @@ async def _handle_carousel_approve(query, carousel_id, carousel):
     res = post_carousel_run(carousel_id)
     if res.get("ok"):
         link_line = f"\n{res['permalink']}" if res.get("permalink") else ""
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Posted {res['count']}-slide carousel #{carousel_id} to Instagram ✓{link_line}")
         log.info("Posted carousel #%d to Instagram (media %s)", carousel_id, res.get("media_id"))
     elif res.get("needs_config"):
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Carousel #{carousel_id} approved — but Instagram isn't configured yet "
             f"(set IG_USER_ID / IG_ACCESS_TOKEN once the Meta app is ready). "
             f"The slides are above in this chat — post them manually for now.")
@@ -1728,7 +1743,7 @@ async def _handle_carousel_approve(query, carousel_id, carousel):
             InlineKeyboardButton("🔁 Retry post", callback_data=f"carouselapprove_{carousel_id}"),
             InlineKeyboardButton("✗ Kill",        callback_data=f"carouselkill_{carousel_id}"),
         ]])
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Instagram publish failed for carousel #{carousel_id}:\n{res.get('error')}\n\n"
             "Often a transient Meta error — tap Retry.", reply_markup=retry_kb)
 
@@ -1739,7 +1754,7 @@ async def _handle_carousel_kill(query, carousel_id):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await query.message.reply_text(f"Carousel #{carousel_id} killed.")
+    await query.message.chat.send_message(f"Carousel #{carousel_id} killed.")
     log.info("Killed carousel #%d", carousel_id)
 
 
@@ -1749,7 +1764,7 @@ async def _handle_reel_approve(query, reel_id, reel):
     shape. This is the ONLY place a reel gets posted from Telegram; the
     reel_worker that builds/pushes reels never has IG credentials."""
     if reel.get("status") == "posted":
-        await query.message.reply_text(f"Reel #{reel_id} was already posted.")
+        await query.message.chat.send_message(f"Reel #{reel_id} was already posted.")
         return
     try:
         await query.edit_message_reply_markup(reply_markup=None)
@@ -1760,10 +1775,10 @@ async def _handle_reel_approve(query, reel_id, reel):
     res = post_reel_run(reel_id)
     if res.get("ok"):
         link_line = f"\n{res['permalink']}" if res.get("permalink") else ""
-        await query.message.reply_text(f"Posted reel #{reel_id} to Instagram ✓{link_line}")
+        await query.message.chat.send_message(f"Posted reel #{reel_id} to Instagram ✓{link_line}")
         log.info("Posted reel #%d to Instagram (media %s)", reel_id, res.get("media_id"))
     elif res.get("needs_config"):
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Reel #{reel_id} approved — but Instagram isn't configured yet "
             f"(set IG_USER_ID / IG_ACCESS_TOKEN). Post it manually for now.")
     else:
@@ -1771,7 +1786,7 @@ async def _handle_reel_approve(query, reel_id, reel):
             InlineKeyboardButton("🔁 Retry post", callback_data=f"reelapprove_{reel_id}"),
             InlineKeyboardButton("✗ Kill",        callback_data=f"reelkill_{reel_id}"),
         ]])
-        await query.message.reply_text(
+        await query.message.chat.send_message(
             f"Instagram publish failed for reel #{reel_id}:\n{res.get('error')}\n\n"
             "Often a transient Meta error — tap Retry.", reply_markup=retry_kb)
 
@@ -1788,13 +1803,13 @@ async def _handle_longform_script_ok(query, queue_id):
     try:
         longform.advance(queue_id, longform.SCRIPTED, longform.SCRIPT_OK, by="telegram")
     except Exception as e:
-        await query.message.reply_text(f"Could not approve: {e}")
+        await query.message.chat.send_message(f"Could not approve: {e}")
         return
     try:
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await query.message.reply_text(
+    await query.message.chat.send_message(
         f"✅ Script #{queue_id} approved. Rendering is released — it runs "
         f"overnight and comes back here to watch before anything is posted.")
     log.info("Long-form script #%s approved", queue_id)
@@ -1803,17 +1818,20 @@ async def _handle_longform_script_ok(query, queue_id):
 async def _handle_longform_post(query, queue_id):
     """GATE 2 — Anil has WATCHED the video. This is the only path to YouTube."""
     from publishing import longform
+    if kv_get("post_longform_id") not in (None, "", str(queue_id)):  # the engine publishes one at a time
+        await query.message.chat.send_message(f"Long-form #{queue_id} not posted: another one is still publishing. Try again in a few minutes.")
+        return
     try:
         longform.advance(queue_id, longform.RENDERED, longform.POSTED, by="telegram")
     except Exception as e:
-        await query.message.reply_text(f"Could not post: {e}")
+        await query.message.chat.send_message(f"Could not post: {e}")
         return
     try:
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
     kv_set("post_longform_id", str(queue_id))
-    await query.message.reply_text(f"📤 Long-form #{queue_id} queued to publish on YouTube.")
+    await query.message.chat.send_message(f"📤 Long-form #{queue_id} queued to publish on YouTube.")
     log.info("Long-form #%s approved for posting", queue_id)
 
 
@@ -1837,7 +1855,7 @@ async def _handle_longform_drop(query, queue_id):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await query.message.reply_text(f"Long-form #{queue_id} dropped.")
+    await query.message.chat.send_message(f"Long-form #{queue_id} dropped.")
     log.info("Long-form #%s dropped", queue_id)
 
 
@@ -1847,7 +1865,7 @@ async def _handle_reel_kill(query, reel_id):
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
-    await query.message.reply_text(f"Reel #{reel_id} killed.")
+    await query.message.chat.send_message(f"Reel #{reel_id} killed.")
     log.info("Killed reel #%d", reel_id)
 
 

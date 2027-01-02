@@ -71,7 +71,7 @@ with orch.answering_owner(True):
     check("the result of something the owner asked for is", sent_by(lambda: orch._notify_card("🗑", "Topic dropped")), 1)
 check("and that ends with the request", sent_by(lambda: orch._notify_card("🗑", "Lead dropped")), 0)
 check("all six are saved", len(db.get_engine_events()), 6)
-check("kept notices do not read as lost ones", [e["title"] for e in db.undelivered_events()], ["expired"])
+check("neither kept nor delivered notices read as lost ones", db.undelivered_events(), [])
 real = db.record_event
 db.record_event = lambda *a, **k: 1 / 0
 check("a notice that cannot be saved is sent", sent_by(lambda: (orch._notify("x"), notify.note("y"))), 2)
@@ -115,6 +115,21 @@ notify.send = lambda text, **k: pushed.append(text) or True
 items, inbox.items = inbox.items, lambda: 1 / 0
 check("a section that fails says so", "Waiting on you: could not be read" in daily_summary.build(day)[0], True)
 inbox.items = items
+
+orch._tg_post, real_post = lambda *a, **k: None, orch._tg_post
+orch._notify("⚠️ published with a legal flag", now=True)
+orch._tg_post = real_post
+check("an urgent notice Telegram refused is in the next summary", "published with a legal flag" in daily_summary.build(day)[0], True)
+
+print("\na re-check that a provider outage stops:")
+rid = run("Rechecked", "held")
+orch._run_spine, real_spine = lambda *a, **k: k["on_pause"](RuntimeError("529 overloaded")), orch._run_spine
+pushed.clear()
+with orch.answering_owner(True):
+    orch.recheck_run(rid)
+orch._run_spine = real_spine
+check("the story is held again and the owner is told once", (db.get_run(rid)["status"], len(pushed)), ("held", 1))
+db.update_run(rid, status="killed")
 
 print("\nthe inbox:")
 draft = run("A draft", "pending_human", draft="text")
@@ -218,6 +233,24 @@ check("and can be parked from it", (db.get_dig(dig)["status"], [i for i in inbox
 db.update_dig(dig, status="ready-to-write")
 orch.promote_dig(dig)
 check("one already sent to be written is not waiting", [i for i in inbox.items() if i["kind"] == "dig"], [])
+flagged = run("Published over the reviewer", "published")
+db.update_run(flagged, review_text="Verdict: Hold")
+sql("INSERT INTO carousel_runs (run_id, status) VALUES (?, 'pending_review')", flagged)
+from engine.distribution.gate import social_blocked                  # noqa: E402
+check("a carousel the sweep refuses to post is in the inbox",
+      (social_blocked(db.get_run(flagged)), [i["title"] for i in inbox.items() if i["kind"] == "carousel"]), (True, ["Published over the reviewer"]))
+last = run("Old card", "pending_human", draft="text")
+
+
+async def old_card():
+    async def noop(*a, **k):
+        pass
+    old = NS(chat=Message())                                            # what Telegram gives for an old message
+    await bot.button_callback(NS(callback_query=NS(data=f"kill_{last}", message=old, answer=noop, edit_message_reply_markup=noop)), None)
+asyncio.run(old_card())
+check("a tap on a very old card still works", db.get_run(last)["status"], "killed")
+db.kv_set("promote_dig_id", "999")
+check("a second investigation waits its turn", "Try again" in tap(f"digpromote_{dig}")[0], True)
 check("every button fits Telegram's 64 bytes", all(len(b) <= 64 for b in [token, f"inboxnext_longform:{10**9}"]), True)
 
 print()

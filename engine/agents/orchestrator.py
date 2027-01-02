@@ -431,7 +431,11 @@ def _notify(text, now=False):
         # Telegram failure destroying the record — is the bug being fixed here,
         # and it cannot happen because the write already went in above.
         log.exception("Failed to record engine notification: %s", first[:80])
-    _tg_send_long(TELEGRAM_DRAFT_CHAT_ID, text)
+        event_id = None
+    msg_id = _tg_send_long(TELEGRAM_DRAFT_CHAT_ID, text)
+    if event_id:            # one Telegram refused is picked up by the daily summary
+        mark_event_delivery(event_id, message_id=msg_id, error=None if msg_id else (
+            getattr(_tg_post, "last_error", None) or "send returned no message id"))
 
 
 # ── Owner-facing cards — clean HTML, long reports offloaded to Telegraph ────────
@@ -494,7 +498,7 @@ def _reason_from_report(report):
 
 
 _EVENT_LEVEL = {"⚠️": "warn", "🚫": "warn", "🗑": "warn", "❌": "error",
-                "🛑": "error", "⛔": "error", "🅿️": "warn"}
+                "🛑": "error", "⛔": "error", "🅿️": "warn", "⏸️": "warn"}
 
 
 def _event_kind(title):
@@ -2512,8 +2516,12 @@ def recheck_run(run_id, note=""):
 
     def _on_pause(e):
         # Provider down — leave it held so it can be re-checked again later.
-        update_run(run_id, status="held")
+        # After _pause_run, which marks the run dropped for callers that queue the work again.
         _pause_run(run_id, throughline[:120], e)
+        update_run(run_id, status="held")
+        if _answering:
+            _notify(f"⏸ Re-check of run #{run_id} did not finish: {_provider_from_err(e)} is "
+                    f"{_pause_cause(e)[0]}. The story is back in /inbox.", now=True)
 
     update_run(run_id, status="investigating")
     result = _run_spine(

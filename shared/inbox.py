@@ -54,14 +54,20 @@ def items():
         out.append({"kind": kind, "id": id_, "key": f"{kind}:{id_}", "title": (title or "Untitled").strip(),
                     "why": (why or "").strip(), "since": _when(since), **extra})
 
+    from engine.distribution.gate import social_blocked
     from engine.distribution.sweep import _autopublish_eligible
 
     def posts_itself(r):
         """A reel or carousel the posting sweep will take on its own is not waiting on anyone."""
-        return _autopublish_eligible({"id": r["run_id"], "created_at": r["run_created"]})
+        run = {"id": r["run_id"], "created_at": r["run_created"], "status": r["run_status"], "review_text": r["review_text"]}
+        return _autopublish_eligible(run) and not social_blocked(run)
 
-    for r in _rows("SELECT r.id, r.run_id, r.status, r.notes, r.created_at, p.throughline, p.created_at AS run_created "
-                   "FROM reels r JOIN pipeline_runs p ON p.id = r.run_id WHERE r.status IN ('held', 'ready') "
+    # A stopped story's leftover reel or carousel is nobody's decision, so only live runs count.
+    live = "p.status IN ('published', 'animate')"
+    run_cols = "p.throughline, p.created_at AS run_created, p.status AS run_status, p.review_text"
+
+    for r in _rows(f"SELECT r.id, r.run_id, r.status, r.notes, r.created_at, {run_cols} "
+                   f"FROM reels r JOIN pipeline_runs p ON p.id = r.run_id WHERE (r.status = 'held' OR (r.status = 'ready' AND {live})) "
                    "AND NOT EXISTS (SELECT 1 FROM reels x WHERE x.run_id = r.run_id "
                    "AND (x.status = 'posted' OR (x.id > r.id AND x.status IN ('held', 'ready')))) "
                    "ORDER BY r.id DESC"):
@@ -88,9 +94,9 @@ def items():
     for r in runs:
         if r["status"] == "needs_attention":
             add("halted", r["id"], r["throughline"], "", r["created_at"])
-    for c in _rows("SELECT c.id, c.run_id, c.created_at, p.throughline, p.created_at AS run_created "
+    for c in _rows(f"SELECT c.id, c.run_id, c.created_at, {run_cols} "
                    "FROM carousel_runs c JOIN pipeline_runs p ON p.id = c.run_id "
-                   "WHERE c.status = 'pending_review' ORDER BY c.id DESC"):
+                   f"WHERE c.status = 'pending_review' AND {live} ORDER BY c.id DESC"):
         if not posts_itself(c):
             add("carousel", c["id"], c["throughline"], "", c["created_at"])
     # The scout used to suggest the same source again every week, so one card stands for all of them.

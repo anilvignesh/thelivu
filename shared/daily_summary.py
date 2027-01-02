@@ -85,13 +85,13 @@ def _went_out():
 
 
 def _events():
-    """Events kept for the summary since the last one, oldest first."""
-    from shared.db import SUMMARY_MARK, _is_postgres, kv_get
+    """Events since the last summary that were kept for it or that Telegram refused, oldest first."""
+    from shared.db import _is_postgres, kv_get
     from shared.inbox import _rows
     last = int(kv_get(LAST_EVENT_KEY) or 0)
     recent = "NOW() - INTERVAL '2 days'" if _is_postgres() else "datetime('now', '-2 days')"
     return _rows(f"SELECT id, level, title FROM engine_events WHERE id > {last} "
-                 f"AND created_at > {recent} AND tg_error = '{SUMMARY_MARK}' ORDER BY id")
+                 f"AND created_at > {recent} AND tg_message_id IS NULL AND tg_error IS NOT NULL ORDER BY id")
 
 
 def _part(name, fn, default):
