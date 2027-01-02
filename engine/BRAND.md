@@ -161,8 +161,7 @@ Malayalam glyphs, and the system font that does
 `thelivu.reports · sources in bio`.
 
 **The sign-off card** closes every reel: ink ground, the logo mark, and the
-**descriptor** — *"Fact-checked stories. Every claim checked
-against its sources."* Not the tagline.
+**descriptor** — *"Public records, explained, with the sources named."* Not the tagline.
 
 **The sign-off is SILENT.** The story plays in Anil's cloned voice, then the card
 holds ~3s with no speech. Two things were tried and rejected: the cloned TTS
