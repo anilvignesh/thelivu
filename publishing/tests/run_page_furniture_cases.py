@@ -136,11 +136,15 @@ def t_bold_look():
     from publishing.reelcover import render_cover
     from publishing.sharecard import render_card
     print("\ndrawn covers and cards:")
-    for title in ("Ok", "The ₹2,033 crore seizure", "തെളിവ് news", "Word " * 60, "Ünusual ŵords"):
+    for title in ("Ok", "The ₹2,033 crore seizure", "Word " * 60, "Ünusual ŵords"):
         cover, card = Image.open(io.BytesIO(render_cover(title, 7))), Image.open(io.BytesIO(render_card(title, "Confirmed")))
         check(f"{title[:20]!r} draws at the right size", cover.size == (1080, 1920) and card.size == (1200, 630))
 
 
+    from publishing.sharecard import SITE_LINE, face_for
+    for title in ("തെളിവ് news", "കേരളം", "मुंबई", "Floods 🚨 again"):
+        check(f"{title!r} gets the site's card, never a misspelled one", face_for(title) is None and render_card(title, "Confirmed") == render_card(SITE_LINE))
+    check("every mark our headlines use can be set", face_for("₹2,033 — 48% “short”, it’s 2024–25… R&D? Yes!") is not None)
     from publishing.feedpage import _summary
     from publishing.parser import parse_article
     lead = "The auditors spent four months in the district and wrote down what every contractor had been paid, which was "
@@ -189,6 +193,8 @@ def t_cover_route():
         got[status] = _status(f"/reel/{rid}-cover.jpg")
     check("only posting and posted", got == {"ready": 404, "killed": 404, "posting": 200, "posted": 200}, str(got))
     plain, real = reelcover.cover_for_reel(rid), db.get_belief
+    ml = db.save_run("v", "t", "l", "PASS", draft_text="# കേരളം\n\nText.", status="published")
+    check("a Malayalam headline gets no drawn cover", reelcover.cover_for_reel(db.save_reel(ml, b"not a video", "c")) is None)
     db.get_belief = lambda _: {"label": "This piece argues a view."}
     try:
         argued = reelcover.cover_for_reel(rid)

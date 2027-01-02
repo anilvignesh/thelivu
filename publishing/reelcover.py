@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 from publishing.feedpage import key_figure
 from publishing.slides import _font
-from publishing.sharecard import ARCHIVO, GOLD, INK, WHITE, draw_headline, draw_wordmark, poster_font
+from publishing.sharecard import ARCHIVO, GOLD, INK, WHITE, draw_headline, draw_wordmark, face_for, poster_font
 
 W, H, PAD, TOP, BOTTOM = 1080, 1920, 84, 320, 1600
 GROUNDS = ((GOLD, INK, INK), (INK, WHITE, GOLD), (WHITE, INK, INK))   # ground, headline, figure
@@ -54,13 +54,14 @@ def render_cover(title, seed=0, label=""):
 
 
 def cover_for_reel(reel_id):
-    """Cover bytes for a reel made from a story, or None when it has no story or the story has no headline."""
+    """Cover bytes for a reel made from a story, or None when it has no story the story has no headline, or
+    we cannot set the headline right (see face_for)."""
     from engine.desks.ek.carousel import slide_label
     from publishing.parser import extract_article
     from shared.db import get_belief, get_reel, get_run
     reel = get_reel(reel_id)
     run = get_run(reel["run_id"]) if reel and reel.get("run_id") else None
     title = extract_article(run["draft_text"])[0] if run and run.get("draft_text") else ""
-    if not title:
+    if not title or face_for(title) is None:   # without a cover Instagram shows a frame of the reel
         return None
     return render_cover(title, int(reel_id), slide_label(get_belief(run["id"]), run["draft_text"]))

@@ -10,7 +10,6 @@ GOLD, INK, WHITE = "#FFB612", "#14110B", "#FFFFFF"
 ARCHIVO = FONT_DIR / "Archivo-Bold.ttf"
 POSTER = FONT_DIR / "ArchivoPoster-Black.ttf"
 WORDMARK = FONT_DIR / "Thelivu-ml.ttf"     # holds only the letters of the name
-ML = FONT_DIR / "NotoSerifMalayalam-Bold.ttf"
 SITE_LINE = "Public records, explained, with the sources named."
 
 
@@ -18,13 +17,16 @@ def poster_font(size):
     return _font(POSTER, size)
 
 
-def _face(text):
-    """Archivo Poster, or Noto Serif when the headline holds a character our small cut lacks (it would print as a box)."""
-    if any("\u0d00" <= c <= "\u0d7f" for c in text):
-        return ML
-    font = _font(POSTER, 40)
-    box = bytes(font.getmask("\uffff"))
-    return SERIF_BOLD if any(not c.isspace() and bytes(font.getmask(c)) == box for c in set(text)) else POSTER
+def face_for(text):
+    """The font for a headline: Archivo Poster, or Noto Serif for letters our small cut lacks. None when neither can set it right:
+    Malayalam and other Indian scripts need their letters reordered, which the live server's Pillow cannot do, and emoji have no
+    glyph. The answer must not depend on the machine: a cover may be checked on one and served by another."""
+    for path in (POSTER, SERIF_BOLD):
+        font = _font(path, 40)
+        box = bytes(font.getmask("\uffff"))
+        if all(c.isspace() or bytes(font.getmask(c)) != box for c in set(text)):
+            return path
+    return None
 
 
 def draw_wordmark(d, x, y, size, fill):
@@ -52,7 +54,7 @@ def _wrap(words, space, width):
 def draw_headline(d, title, box, fill, largest, smallest):
     """Set `title` in box (x, y, width, height) at the largest size that fits, from the top, words a little apart."""
     x, y, width, height = box
-    face = _face(title)
+    face = face_for(title)
     for size in range(largest, smallest - 1, -4):
         font, space = _font(face, size), size * (.22 if face == POSTER else .25)
         step = round(size * (.94 if face == POSTER else 1.2))
@@ -73,7 +75,9 @@ def draw_headline(d, title, box, fill, largest, smallest):
 
 
 def render_card(title, label=""):
-    """PNG bytes."""
+    """PNG bytes. A headline we cannot set right gets the site's own card; the link's text still carries the headline."""
+    if face_for(title) is None:
+        title, label = SITE_LINE, ""
     img = Image.new("RGB", (W, H), GOLD)
     d = ImageDraw.Draw(img)
     d.rectangle([(0, 0), (W, 112)], fill=INK)
