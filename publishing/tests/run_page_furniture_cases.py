@@ -117,6 +117,25 @@ def t_pages():
     srv.shutdown()
 
 
+def t_bold_look():
+    print("\nthe figure set giant is the headline's own:")
+    from publishing.feedpage import key_figure
+    for title, want in [("The computer said 1,24,587 tonnes. The mills held far less.", ("1,24,587", "tonnes")),
+                        ("The ₹1.44-lakh-crore number nobody can find", ("₹1.44", "lakh crore")),
+                        ("Over 2024–25, 48% of it was short", ("48%", "")), ("Only 9 per cent was paid", ("9%", "")),
+                        ("In 2026, 14 mills came up short", None), ("Section 17A, explained", None), ("What $600 million bought", None),
+                        ("On 10 November 2026, 22 people died", None), ("Report 5/2026 and WP-1,234", None), ("", None)]:
+        check(f"{title[:44]!r}", key_figure(title) == want, str(key_figure(title)))
+    import io
+    from PIL import Image
+    from publishing.reelcover import render_cover
+    from publishing.sharecard import render_card
+    print("\ndrawn covers and cards:")
+    for title in ("Ok", "The ₹2,033 crore seizure", "തെളിവ് news", "Word " * 60, "Ünusual ŵords"):
+        cover, card = Image.open(io.BytesIO(render_cover(title, 7))), Image.open(io.BytesIO(render_card(title, "Confirmed")))
+        check(f"{title[:20]!r} draws at the right size", cover.size == (1080, 1920) and card.size == (1200, 630))
+
+
 def t_cover():
     print("\na reel's cover:")
     sent = []
@@ -151,6 +170,7 @@ if __name__ == "__main__":
     t_contact()
     t_sources()
     t_pages()
+    t_bold_look()
     t_cover()
     print(f"\n{len(_fails)} failed" if _fails else "\nall passed")
     sys.exit(1 if _fails else 0)

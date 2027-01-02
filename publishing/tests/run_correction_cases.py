@@ -30,6 +30,7 @@ from pathlib import Path                                # noqa: E402
 import command_center.db                                # noqa: E402,F401  (pools shared.db on Postgres)
 from publishing.corrections import CorrectionError, record    # noqa: E402
 from publishing.fileserver import start                 # noqa: E402
+from publishing.sitestyle import nice_date             # noqa: E402
 from shared.db import (_conn, get_public_corrections, get_run, init_db, save_correction,  # noqa: E402
                        save_publication, save_run, set_run_slug, update_run)
 
@@ -117,10 +118,10 @@ def t_story_and_log(get):
     code, page, _ = get(url)
     check("the story still serves", code == 200, code)
     check("the error is fixed on the story", "41 wards without" in page and "14 wards without" not in page)
-    check("the note is dated", f"Correction, {date}" in page)
+    check("the note is dated", f"Correction, {nice_date(date)}" in page)
     check("the note says what changed", "We reported 14 wards." in page)
     check("the note sits above the story text", page.index("We reported 14") < page.index("The report counted"))
-    check("the story keeps its published date", "Published 2026-01-05" in page)
+    check("the story keeps its published date", "Published 5 January 2026" in page)
 
     code, log, headers = get("/corrections")
     check("the log serves", code == 200, code)
@@ -128,7 +129,7 @@ def t_story_and_log(get):
     check("the log says when it starts", "stories published from 2 January 2027" in log)
     check("the log links the story by its corrected headline",
           f'<a href="{url}">Audit finds 41 wards without a doctor</a>' in log)
-    check("the log has the date and the note", date in log and "We reported 14 wards." in log)
+    check("the log has the date and the note", nice_date(date) in log and "We reported 14 wards." in log)
 
     conn = _conn()
     cur = conn.cursor()

@@ -311,16 +311,14 @@ def post_reel_run(reel_id, progress=None):
                 "error": "Instagram not configured (IG_USER_ID / IG_ACCESS_TOKEN)"}
     video_url = f"{SLIDE_SERVER_BASE_URL.rstrip('/')}/reel/{reel_id}.mp4"
     from publishing.instagram import publish_reel
-    from shared.db import claim_reel_for_post, get_reel_poster
+    from shared.db import claim_reel_for_post
+    cover_url = ""   # without one, Instagram takes the frame at one second
     try:
-        # posters stored before January 2027 are 540px stills taken before the title appears; the time offset beats them
-        import io
-        from PIL import Image
-        poster = get_reel_poster(reel_id)
-        has_cover = bool(poster) and Image.open(io.BytesIO(bytes(poster))).width >= 1080
-    except Exception:
-        has_cover = False
-    cover_url = f"{SLIDE_SERVER_BASE_URL.rstrip('/')}/reel/{reel_id}.jpg" if has_cover else ""
+        from publishing.reelcover import cover_for_reel
+        if cover_for_reel(reel_id):
+            cover_url = f"{SLIDE_SERVER_BASE_URL.rstrip('/')}/reel/{reel_id}-cover.jpg"
+    except Exception as e:
+        log.warning("no drawn cover for reel #%s: %s", reel_id, e)
     if claim_reel_for_post(reel_id) is None:
         log.error("refusing to post reel #%s: already posted, being posted, or no longer postable", reel_id)
         return {"ok": False, "duplicate": True, "error": f"reel #{reel_id} is already posted, being posted, or retired. Not posting it again."}

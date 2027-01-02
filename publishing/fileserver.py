@@ -161,7 +161,7 @@ def _make_handler(slides_dir):
             # no-path-traversal posture as the slide serving below.
             if name.startswith("static/"):
                 fname = name[len("static/"):]
-                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "icon.png"):
+                if fname not in ("gsap.min.js", "ScrollTrigger.min.js", "Archivo.woff2", "ArchivoPoster.woff2", "Thelivu-ml.woff2", "icon.png"):
                     self.send_response(404)
                     self.end_headers()
                     return
@@ -275,10 +275,13 @@ def _make_handler(slides_dir):
                     self.send_response(404); self.end_headers(); return
                 self._serve_bytes(data, "video/mp4")
                 return
-            m = re.match(r"^reel/(\d+)\.jpg$", name)
+            m = re.match(r"^reel/(\d{1,9})(-cover)?\.jpg$", name)
             if m:
-                from shared.db import get_reel_poster
-                data = get_reel_poster(int(m.group(1)))
+                if m.group(2):
+                    from publishing.reelcover import cover_for_reel as still
+                else:
+                    from shared.db import get_reel_poster as still
+                data = still(int(m.group(1)))
                 if data is None:
                     self.send_response(404); self.end_headers(); return
                 self.send_response(200)
