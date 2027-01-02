@@ -11,7 +11,7 @@ ARCHIVO = FONT_DIR / "Archivo-Bold.ttf"
 POSTER = FONT_DIR / "ArchivoPoster-Black.ttf"
 WORDMARK = FONT_DIR / "Thelivu-ml.ttf"     # holds only the letters of the name
 ML = FONT_DIR / "NotoSerifMalayalam-Bold.ttf"
-SITE_LINE = "Every claim checked against its sources."
+SITE_LINE = "Public records, explained, with the sources named."
 
 
 def poster_font(size):

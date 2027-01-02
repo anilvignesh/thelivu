@@ -26,7 +26,7 @@ _PAGE = """<!DOCTYPE html>
 </style></head><body>
 {header}
 <div class="band"><h1 class="poster t-m">Where our claims come from</h1>
-<p class="lede">Every story is checked against primary sources before it is published. These are the ones we read.</p></div>
+<p class="lede">These are the public records and news feeds we read. Each story names the ones it used.</p></div>
 <main class="page wide">
 <h2>Public records</h2><p class="count">{n_records} sources read directly: government, audit and court documents.</p>
 <ul>{records}</ul>

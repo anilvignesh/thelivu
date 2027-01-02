@@ -130,7 +130,7 @@ def author(run_id, a, feedback=None, prev=None):
     story = auto._json(auto._ask(_RULES, user, max_tokens=6000))
     story.pop("doc_sha256", None); story.pop("approved", None)
     story["run_id"] = run_id
-    story["source"] = {"publisher": "Thelivu", "title": a["headline"], "report": "Claims checked against primary sources", "place": "Sources in bio"}
+    story["source"] = {"publisher": "Thelivu", "title": a["headline"], "report": "Sources named in the story", "place": "Sources in bio"}
     return story
 
 

@@ -146,7 +146,7 @@ def write_chapter(run_id, a, o, k, said, header, prev=None, feedback=None):
     for key in ("stamp", "caption", "doc_sha256", "approved"):
         chap.pop(key, None)
     chap["run_id"] = run_id; chap["passage_limit"] = PASSAGE_LIMIT
-    chap["source"] = {"publisher": "Thelivu", "title": a["headline"], "report": "Claims checked against primary sources", "place": "Sources in the description"}
+    chap["source"] = {"publisher": "Thelivu", "title": a["headline"], "report": "Sources named in the story", "place": "Sources in the description"}
     chap["name"] = f"chapter-{k}"
     return chap
 
@@ -217,7 +217,7 @@ def assemble(run_id, a, o, chapters):
     name = f"long-{run_id}-{re.sub(r'[^a-z0-9]+', '-', a['headline'].lower())[:28].strip('-')}"
     return {"name": name, "title": o["title"], "format": "wide", "run_id": run_id, "passage_limit": PASSAGE_LIMIT, "stamp": o["stamp"],
             "mood": o["mood"], "caption": o["summary"], "approved": False,
-            "source": {"publisher": "Thelivu", "title": a["headline"], "report": "Claims checked against primary sources", "place": "Sources in the description"},
+            "source": {"publisher": "Thelivu", "title": a["headline"], "report": "Sources named in the story", "place": "Sources in the description"},
             "beats": beats}
 
 
