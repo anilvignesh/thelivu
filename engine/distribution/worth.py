@@ -67,7 +67,7 @@ def _ask(system, user, search=False, patience=PATIENCE):
         # the publish sweep waits for this, so it must end; keep the name, as an unreferenced Client closes itself before the request goes out
         client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=patience * 1000))
         r = client.models.generate_content(model=model, contents=user,
-                                           config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=8000, **extra))
+                                           config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=65_536, **extra))
         text = r.text or ""
     except Exception as e:                                       # noqa: BLE001
         if (type(e).__name__ != "ConnectTimeout" and "timeout" in type(e).__name__.lower()) or getattr(e, "code", None) == 504:      # may be this story's search: let the next one have its turn

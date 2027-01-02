@@ -16,6 +16,7 @@ import os
 import re
 
 log = logging.getLogger("animate_factcheck")
+MAX_OUTPUT = 65_536      # covers the model's thinking as well as its answer: at 16,000 a check of 33 statements was cut off
 
 _NOT_CLAIMS = {"prompt", "bg_prompt", "bg_prompt2", "image", "bg", "bg2", "motion", "cue", "text"}     # pictures, timing, and the excerpt build_piece copies in
 _BOILERPLATE = re.compile(r"^(sources? in (bio|the description)|source:.*)$", re.I)
@@ -128,7 +129,8 @@ def _ask_gemini(system, user):
         client = genai.Client(api_key=GEMINI_API_KEY)            # keep the name: an unreferenced Client closes itself before the request goes out
         r = client.models.generate_content(
             model=_model(), contents=user,
-            config=types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json", max_output_tokens=16000))
+            config=types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json",
+                                               max_output_tokens=MAX_OUTPUT))
     except Exception as e:                                       # noqa: BLE001
         raise FactCheckUnavailable(f"{type(e).__name__}: {str(e)[:200]}") from e
     try:
@@ -138,6 +140,8 @@ def _ask_gemini(system, user):
                      output_tokens=(u.candidates_token_count or 0) + (u.thoughts_token_count or 0))
     except Exception as e:                                       # noqa: BLE001
         log.warning("could not record fact-check usage: %s", e)
+    if r.candidates and str(r.candidates[0].finish_reason).endswith("MAX_TOKENS"):
+        raise FactCheckUnavailable("the checker's reply was cut off at its length limit")
     if not r.text:
         raise FactCheckUnavailable("the checker returned no text")
     return r.text
