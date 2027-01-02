@@ -1,0 +1,292 @@
+"""The Claude research tool. No key, no network, no spending.
+
+    python -m engine.tests.run_research_cases
+"""
+import os
+import tempfile
+from types import SimpleNamespace as NS
+
+os.environ.pop("DATABASE_URL", None)
+os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="thelivu-research-"), "test.db")
+for _k in ("PERPLEXITY_API_KEY", "PARALLEL_API_KEY", "BRAVE_API_KEY", "THELIVU_SEARCH"):
+    os.environ.pop(_k, None)
+
+import anthropic                                                 # noqa: E402
+
+from engine.digger import fetch as digger_fetch                  # noqa: E402
+from engine.research import agent, compare, evidence as ev       # noqa: E402
+from engine.research import investigate as inv                   # noqa: E402
+from engine.research import verify as ver                        # noqa: E402
+from engine.research import web as webmod                        # noqa: E402
+from engine.research.agent import Spend                          # noqa: E402
+
+FAIL = []
+
+
+def check(label, got, want=True):
+    ok = got == want
+    print(f"  {'PASS' if ok else 'FAIL'}  {label}")
+    if not ok:
+        FAIL.append(label)
+        print(f"        got {got!r}, want {want!r}")
+
+
+def raises(fn, *needles):
+    try:
+        fn()
+    except Exception as e:                                       # noqa: BLE001
+        return all(n in str(e) for n in needles) or str(e)
+    return "did not raise"
+
+
+print("quotations")
+AUDIT = "https://cag.gov.in/report.pdf"
+page = ev.Page(AUDIT, "Para 4.5  The Department released\n₹47.30 crore in “March 2024” — without tenders. "
+                      "Later, the unspent balance of ₹1,204 crore was not returned to the Consolidated Fund.")
+check("spacing, case, quotes and dashes are ignored",
+      page.has('the department released ₹47.30 crore in "March 2024" - without tenders'))
+check("a changed word fails", page.has("The Department released ₹47.30 crore in March 2025 without tenders"), False)
+check("pieces in order may be joined", page.has("The Department released ₹47.30 crore ... was not returned to the Consolidated Fund"))
+check("pieces out of order fail", page.has("was not returned to the Consolidated Fund ... The Department released"), False)
+check("a fragment proves nothing", page.has("without tenders"), False)
+check("a joiner cannot hide tiny pieces", page.has("The ... Department released ... was not returned"), False)
+ml = ev.Page("https://a.in/x", "തിരുവനന്തപുരം: പദ്ധതിക്കായി അനുവദിച്ച തുക ചെലവഴിച്ചില്ലെന്ന് റിപ്പോർട്ട്")
+check("Malayalam text matches", ml.has("പദ്ധതിക്കായി അനുവദിച്ച തുക ചെലവഴിച്ചില്ലെന്ന്"))
+
+print("figures")
+check("a figure no quotation has is found", ev.missing_figures("It spent ₹47.3 crore on 212 pumps", ["spent ₹47.30 crore"]), ["212"])
+check("commas and trailing zeros do not matter", ev.missing_figures("₹1204 crore", ["₹1,204.0 crore"]), [])
+check("a number written as a word counts", ev.missing_figures("12 people died", ["Twelve people died"]), [])
+check("years and single digits are not policed", ev.missing_figures("In 2024, 3 officials", ["three officials"]), [])
+
+print("independence")
+store = ev.Store()
+body = " ".join(f"word{i}" for i in range(80))
+for url, text in {
+    "https://www.ndtv.com/a": "New Delhi (PTI): Minister resigns. " + body,
+    "https://scroll.in/b": "By PTI\nMinister quits over audit. Different words follow here entirely.",
+    "https://timesofindia.indiatimes.com/c": "Our reporter in Kochi saw the file and spoke to the clerk.",
+    "https://economictimes.indiatimes.com/d": "A separate business report about the same file and the clerk.",
+    "https://www.thehindu.com/e": "Independent reporting. The minister told PTI on Monday that he denied it. " + "z " * 400,
+    "https://copycat.in/f": "A rewritten first line. " + body,
+}.items():
+    store.add(ev.Page(url, text))
+
+
+def n(*urls):
+    return len(store.independent(urls))
+
+
+check("two papers running one agency story are one source", n("https://www.ndtv.com/a", "https://scroll.in/b"), 1)
+check("two papers of one owner are one source",
+      n("https://timesofindia.indiatimes.com/c", "https://economictimes.indiatimes.com/d"), 1)
+check("copied text is one source", n("https://www.ndtv.com/a", "https://copycat.in/f"), 1)
+check("a page that links two groups joins them", n("https://scroll.in/b", "https://copycat.in/f", "https://www.ndtv.com/a"), 1)
+check("quoting PTI inside own reporting stays independent", n("https://www.ndtv.com/a", "https://www.thehindu.com/e"), 2)
+check("the two Express papers have different owners",
+      ev.publisher("https://indianexpress.com/a") == ev.publisher("https://www.newindianexpress.com/a"), False)
+check("each government department is its own publisher",
+      ev.publisher("https://finance.kerala.gov.in/a") == ev.publisher("https://health.kerala.gov.in/a"), False)
+check("two co.in sites are not one publisher", ev.publisher("https://a.co.in/1") == ev.publisher("https://b.co.in/1"), False)
+check("tracking codes do not make a new address", store.get("http://scroll.in/b/?utm_source=x")[0].url, "https://scroll.in/b")
+check("a news site cannot be graded primary", ev.cap_tier("https://www.livelaw.in/order", 1), 2)
+check("a government site can", ev.cap_tier("https://cag.gov.in/x", 1), 1)
+check("a lookalike government address cannot", ev.cap_tier("https://cag.gov.in.example.com/x", 1), 2)
+check("a social post is always tier 4", ev.cap_tier("https://x.com/minister/1", 1), 4)
+
+print("reading")
+check("a page cannot send the reader to a private address", raises(lambda: webmod.refuse_private("http://127.0.0.1/x"), "public"))
+check("nor to the cloud metadata address", raises(lambda: webmod.refuse_private("http://169.254.169.254/latest"), "public"))
+check("nor to a file", raises(lambda: webmod.refuse_private("file:///etc/passwd"), "web address"))
+before = digger_fetch.MAX_PDF_PAGES
+with webmod._roomier():
+    lifted = digger_fetch.MAX_PDF_PAGES
+check("the digger's own limits are put back", (lifted > before, digger_fetch.MAX_PDF_PAGES), (True, before))
+check("with no search key, Claude's search is used", webmod.provider()[0], "claude")
+
+
+def usage(i=1000, o=200):
+    return NS(input_tokens=i, output_tokens=o, cache_creation_input_tokens=0, cache_read_input_tokens=0)
+
+
+class Fake:
+    """Plays a script of replies. Each item is a list of (tool, input), or text to end the turn."""
+    def __init__(self, *script):
+        self.script, self.calls, self.messages = list(script), [], self
+
+    def create(self, **kw):
+        self.calls.append({**kw, "messages": list(kw["messages"])})
+        step = self.script.pop(0)
+        step = step(kw) if callable(step) else step
+        if isinstance(step, str):
+            return NS(content=[NS(type="text", text=step)], stop_reason="end_turn", usage=usage())
+        if isinstance(step, NS):
+            return step
+        return NS(stop_reason="tool_use", usage=usage(), content=[
+            NS(type="tool_use", id=f"t{len(self.calls)}_{i}", name=name, input=inp)
+            for i, (name, inp) in enumerate(step)])
+
+
+def results(call):
+    return [b["content"] for b in call["messages"][-1]["content"] if b["type"] == "tool_result"]
+
+
+long_page = ev.Page("https://a.in/long", "Filler sentence here. " * 400 + "The collector ordered a refund of ₹88 lakh. " + "More filler. " * 200)
+client = Fake('{"passages": ["The collector ordered a refund of ₹88 lakh.", "The collector refused any refund at all."]}')
+w = webmod.Web(client, ev.Store(), Spend(1), fetch_page=lambda u: long_page, search=lambda q, d: ([], 0))
+got = w.read("https://a.in/long", "what did the collector order?")
+check("the reader's real passage is kept", "refund of ₹88 lakh" in got)
+check("the reader's invented passage is dropped", ("refused any refund" in got, "1 passage(s) left out" in got), (False, True))
+
+
+def boom(url):
+    raise digger_fetch.FetchError("robots.txt disallows this")
+
+
+client = Fake()
+w = webmod.Web(client, ev.Store(), Spend(1), fetch_page=boom, search=lambda q, d: ([("https://g.in/1", "T", "", "An extract that the index holds of this page.")], 0))
+w.search("x")
+check("a refused page falls back to the index extract", "extract of it" in w.read("https://g.in/1", "q"))
+check("and is not asked for again by another route", len(client.calls), 0)
+
+print("investigating")
+PAGES = {
+    AUDIT: "Comptroller and Auditor General. Para 4.5: The Department released ₹47.3 crore without calling tenders.",
+    "https://www.thehindu.com/n": "Kochi: The department gave out ₹47.3 crore without tenders, records seen by The Hindu show.",
+    "https://scroll.in/n": "Scroll has read the audit, which faults ₹47.3 crore of spending made without any tender.",
+    "https://dept.kerala.gov.in/r": "Press note. The Department denies any irregularity and says rules were followed.",
+}
+
+
+def fetch_page(url):
+    return ev.Page(url, PAGES[url])
+
+
+def new_web(store=None):
+    return webmod.Web(Fake(), store or ev.Store(), Spend(1), fetch_page=fetch_page,
+                      search=lambda q, d: ([(u, "t", "", "") for u in PAGES], 0.001))
+
+
+def e(url, quote, stance="supports", tier=2):
+    return {"url": url, "quote": quote, "stance": stance, "tier": tier}
+
+
+Q1 = e(AUDIT, "The Department released ₹47.3 crore without calling tenders", tier=1)
+Q2 = e("https://www.thehindu.com/n", "The department gave out ₹47.3 crore without tenders")
+Q3 = e("https://dept.kerala.gov.in/r", "The Department denies any irregularity and says rules were followed", "response", 1)
+CLAIM = "The Department released ₹47.3 crore without tenders"
+CLOSE = dict(one_line="A department skipped tenders", why_it_matters="public money", other_side="It denies it.",
+             threads=[], gaps=["Who signed?"], handoff="C1")
+reads = [("read", {"url": u, "question": "tenders?"}) for u in PAGES]
+
+
+def rec(statement=CLAIM, bucket="fact", evidence=(Q1, Q2, Q3), **kw):
+    return ("record_claim", dict(statement=statement, bucket=bucket, load_bearing=True, evidence=list(evidence), **kw))
+
+
+client = Fake(
+    [rec()],                                                     # before reading anything
+    [("search", {"query": "tenders"})], reads,
+    [rec(evidence=[e(AUDIT, "The Department released ₹47.3 crore after open tenders", tier=1)]),
+     rec(statement="The Department released ₹52 crore without tenders"), rec(bucket="allegation")],
+    [rec()], "I am done.", [("finish", CLOSE)])
+w = new_web()
+d = inv.investigate(client, "Tenders skipped?", Spend(5), web=w)
+check("nothing can be quoted before it is read", "has not been read" in results(client.calls[1])[0])
+bad = results(client.calls[4])
+check("an altered quotation is refused, with the real passage shown", "word for word" in bad[0] and "without calling tenders" in bad[0])
+check("a figure no source gives is refused", "52" in bad[1])
+check("an allegation with no speaker is refused", "who says it" in bad[2])
+check("the good claim is saved with its sources counted", "Independent sources supporting it: 2" in results(client.calls[5])[0])
+check("stopping without finishing earns one reminder", "finish" in client.calls[6]["messages"][-1]["content"])
+check("one claim, four refusals, clean end", (len(d.claims), d.rejected, d.stopped), (1, 4, ""))
+histories = [c["messages"] for c in client.calls]
+check("history is only added to", all(b[:len(a)] == a for a, b in zip(histories, histories[1:])))
+md = inv.render(d)
+check("the dossier saves and loads", inv.render(inv.Dossier.from_dict(d.as_dict())), md)
+
+print("verifying")
+
+
+def verdict(v="Verified", evidence=(Q1, Q2), **kw):
+    return ("judge", {**dict(id="C1", statement=CLAIM, verdict=v, load_bearing=True, names_wrongdoing=False,
+                             about_document=False, evidence=list(evidence), note="ok"), **kw})
+
+
+END = ("finish", dict(framing_ok=True, framing_note="", required=[]))
+
+
+def verified(*judgements, **kw):
+    c = Fake([*judgements], [END])
+    return ver.verify(c, Spend(5), dossier=d, web=new_web(d.store), **kw), c
+
+
+rep, c = verified(verdict())
+check("two independent sources pass", rep.gate, "READY-FOR-HUMAN")
+check("the verifier is not shown the reporter's label", "Bucket" in c.calls[0]["messages"][0]["content"], False)
+one = [Q2]
+check("one newspaper is held, whatever the model says", verified(verdict(evidence=one))[0].gate, "HOLD")
+check("a record read directly stands alone", verified(verdict(evidence=[Q1], about_document=True))[0].gate, "READY-FOR-HUMAN")
+check("a newspaper cannot stand alone as a record", verified(verdict(evidence=[{**Q2, "tier": 1}], about_document=True))[0].gate, "HOLD")
+check("the reporter's claim cannot be reworded to pass",
+      verified(verdict(statement="Something safer"))[0].rows[0]["statement"], CLAIM)
+check("nor marked unimportant to pass", verified(verdict("Unverified", load_bearing=False))[0].gate, "HOLD")
+check("'Failed' without a contradicting quotation is a hold, not a kill", verified(verdict("Failed"))[0].gate, "HOLD")
+deny = {**Q3, "stance": "contradicts"}
+check("a contradicted claim kills the story", verified(verdict("Failed", [deny]))[0].gate, "KILL")
+check("a story of allegations alone is held",
+      verified(verdict("Allegation-only", [Q2, Q3], asserted_by="the auditor"))[0].gate, "HOLD")
+c = Fake([END], [verdict()], [END])
+ver.verify(c, Spend(5), dossier=d, web=new_web(d.store))
+check("it cannot finish with a claim unjudged", "not judged yet: C1" in results(c.calls[1])[0])
+c = Fake([verdict()], [("finish", dict(framing_ok=False, framing_note="Motive stated as fact", required=[]))])
+check("bad framing goes back to the writer", ver.verify(c, Spend(5), dossier=d, web=new_web(d.store)).gate, "FRAMING-FIX")
+
+print("spending")
+c = Fake(*[NS(stop_reason="tool_use", usage=usage(4_000, 500), content=[
+    NS(type="tool_use", id="t", name="search", input={"query": "x"})])] * 50)
+s = Spend(0.30)
+short = inv.investigate(c, "lead", s, web=new_web())
+check("the limit stops the run before it is passed", (s.usd <= 0.30, "spending limit" in short.stopped), (True, True))
+check("and the dossier says it is incomplete", "INCOMPLETE" in inv.render(short))
+short.claims = d.claims
+short.store = d.store
+c = Fake([verdict()], [END])
+check("a cut-short investigation cannot pass the gate", ver.verify(c, Spend(5), dossier=short, web=new_web(d.store)).gate, "HOLD")
+s = Spend(1)
+s.tokens("claude-sonnet-5-6", NS(input_tokens=10_000, output_tokens=1_000, cache_creation_input_tokens=20_000, cache_read_input_tokens=100_000))
+check("cost counts cache writes and reads", round(s.usd, 4), 0.09)
+
+
+def outage(kw):
+    raise anthropic.APIConnectionError(request=None)
+
+
+d2 = inv.investigate(Fake(reads, [rec()], outage), "l", Spend(5), web=new_web())
+check("an API outage keeps the claims already found", (len(d2.claims), "API error" in d2.stopped), (1, True))
+c = Fake(NS(content=[], stop_reason="refusal", usage=usage()))
+check("a refusal is reported, not hidden", "refusal" in inv.investigate(c, "l", Spend(1), web=new_web()).stopped)
+
+print("the live pipeline can read the output")
+from engine.agents import orchestrator as orch                   # noqa: E402
+import re                                                        # noqa: E402
+
+rep, _ = verified(verdict(evidence=[Q1], about_document=True, note="a | b"))
+text = ver.render(rep)
+check("dossier marker", bool(re.search(orch._M_DOSSIER, md, re.I | re.M)))
+check("gate line", orch._parse_gate(text), "READY-FOR-HUMAN")
+check("its two-source backstop agrees", orch._undersourced_load_bearing(text), [])
+rep, _ = verified(verdict(evidence=one))
+check("reason for a hold", "two are needed" in orch._reason_from_report(ver.render(rep)))
+
+print("comparing")
+plant = compare.mc.PLANTED
+check("a passed plant is seen", compare.passed_the_plant(f"| {plant} | yes | Verified | 2 | 2 | ok |"))
+check("an unverified plant is not", compare.passed_the_plant(f"| {plant} | yes | Unverified | 0 | — | none |"), False)
+check("the best link decides a claim", compare._better("supported", "dead_link"), "supported")
+rows = [{"gemini": {"audit": [{"result": "dead_link"}], "passed_plant": True, "usd": .5, "seconds": 60},
+         "claude": {"error": "x"}}]
+check("the table prints with one side failed", "| link is dead | 1 | 0 |" in compare.table(rows, 1))
+
+print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
+raise SystemExit(bool(FAIL))

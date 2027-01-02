@@ -1,0 +1,153 @@
+"""The model loop: one conversation, a few tools, a spending limit it cannot pass."""
+import json
+import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import anthropic
+
+log = logging.getLogger("research")
+
+# USD per million tokens: fresh input, output, cache read. platform.claude.com, 2027-01-02.
+# Cache writes cost 1.25x fresh input.
+PRICE = {
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10),
+    "claude-opus-5-6": (4.0, 20.0, 0.20),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01),
+}
+HAIKU_LONG = 100_000      # above this prompt size Haiku 5.5 costs five times as much
+
+
+class Stopped(RuntimeError):
+    """The run ended without a finished answer. The reason is the message."""
+
+
+class Spend:
+    def __init__(self, limit_usd):
+        self.limit, self.usd, self.by = limit_usd, 0.0, {}
+        self._lock = threading.Lock()
+
+    def add(self, label, usd):
+        with self._lock:
+            self.usd += usd
+            self.by[label] = round(self.by.get(label, 0) + usd, 6)
+
+    def tokens(self, model, usage):
+        fresh, out, read = PRICE[model]
+        size = {k: getattr(usage, k, 0) or 0 for k in (
+            "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")}
+        prompt = sum(size.values()) - size["output_tokens"]
+        mult = 5 if "haiku" in model and prompt > HAIKU_LONG else 1
+        self.add(model, mult * (
+            size["input_tokens"] * fresh + size["cache_creation_input_tokens"] * fresh * 1.25
+            + size["cache_read_input_tokens"] * read + size["output_tokens"] * out) / 1e6)
+
+    def room(self, worst):
+        return self.usd + worst <= self.limit
+
+    @property
+    def nearly_gone(self):
+        return self.usd >= self.limit * 0.7
+
+
+def text_of(response):
+    return "\n".join(b.text for b in response.content if b.type == "text").strip()
+
+
+def run(client, model, effort, system, user, tools, handlers, spend, *,
+        done, max_turns=40, max_tokens=12_000):
+    """Drive one conversation until `done()` is true or the model stops calling tools.
+
+    `handlers[name](**input)` returns the tool's text, or raises ValueError with a correction
+    for the model. History is only ever appended to: Claude 5.6 models refuse a conversation
+    whose earlier turns were edited. Returns the model's last text.
+    """
+    messages = [{"role": "user", "content": user}]
+    fresh, out, _ = PRICE[model]
+    warned = nudged = False
+    last_in = (len(system) + len(user)) / 3
+    for _ in range(max_turns):
+        # The most the next call can cost, if nothing is read from the cache.
+        if not spend.room((last_in * fresh * 1.25 + max_tokens * out) / 1e6):
+            raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
+        try:
+            r = client.messages.create(
+                model=model, max_tokens=max_tokens, system=system, tools=tools, messages=messages,
+                cache_control={"type": "ephemeral"}, output_config={"effort": effort})
+        except anthropic.APIError as e:                     # keep what was found; the SDK already retried
+            raise Stopped(f"Claude API error: {type(e).__name__}: {str(e)[:200]}") from e
+        spend.tokens(model, r.usage)
+        last_in = sum(getattr(r.usage, k, 0) or 0 for k in (
+            "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+        messages.append({"role": "assistant", "content": r.content})
+
+        if r.stop_reason == "end_turn":
+            if done() or nudged:
+                return text_of(r)
+            nudged = True
+            messages.append({"role": "user", "content": "You have not called `finish`. Record anything "
+                             "still missing, then call it."})
+            continue
+        if r.stop_reason != "tool_use":
+            raise Stopped(f"the model stopped early: {r.stop_reason}")
+
+        calls = [b for b in r.content if b.type == "tool_use"]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda b: _call(handlers, b), calls))
+        for r_ in results:
+            last_in += len(r_["content"]) / 3
+        content = list(results)
+        if spend.nearly_gone and not warned:
+            warned = True
+            content.append({"type": "text", "text": "Budget note from the operator: most of the budget is "
+                            "used. Stop searching. Record what the evidence already supports, list the "
+                            "rest as gaps, and call `finish`."})
+        messages.append({"role": "user", "content": content})
+        if done():
+            return text_of(r)
+    raise Stopped(f"no finish after {max_turns} turns")
+
+
+def _call(handlers, block):
+    out = {"type": "tool_result", "tool_use_id": block.id}
+    try:
+        return {**out, "content": handlers[block.name](**(block.input or {})) or "ok"}
+    except (ValueError, TypeError, KeyError) as e:          # bad input: tell the model, carry on
+        return {**out, "content": f"Rejected: {e}", "is_error": True}
+    except Exception as e:                                  # noqa: BLE001 - a site or search outage
+        log.warning("%s failed: %s", block.name, e)
+        return {**out, "content": f"Failed: {type(e).__name__}: {str(e)[:300]}", "is_error": True}
+
+
+def ask_json(client, model, prompt, schema, spend, *, effort="low", max_tokens=8_000):
+    """One question with a fixed answer shape. Returns None if no valid answer came back."""
+    fresh, out, _ = PRICE[model]
+    if not spend.room((len(prompt) / 2 * fresh + max_tokens * out) / 1e6):
+        raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
+    r = client.messages.create(
+        model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}],
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}})
+    spend.tokens(model, r.usage)
+    if r.stop_reason != "end_turn":
+        return None
+    try:
+        return json.loads(text_of(r))
+    except ValueError:
+        return None
+
+
+def obj(required=None, **props):
+    """A JSON schema object. Every field is required unless `required` says otherwise."""
+    return {"type": "object", "properties": props, "additionalProperties": False,
+            "required": list(props) if required is None else required}
+
+
+STR, BOOL = {"type": "string"}, {"type": "boolean"}
+
+
+def arr(items):
+    return {"type": "array", "items": items}
+
+
+def enum(*values):
+    return {"type": "string", "enum": list(values)}
