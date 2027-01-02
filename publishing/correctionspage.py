@@ -32,7 +32,7 @@ _PAGE = """<!DOCTYPE html>
 </style></head><body>
 {header}
 <h1>Corrections</h1>
-<p class="lede">We fix errors promptly, visibly, and on the story itself, and never quietly delete them. This log covers stories published from 2 January 2027, newest correction first. Spotted an error? Tell us: {contact}.</p>
+<p class="lede">For stories published from 2 January 2027, we fix errors promptly, visibly, and on the story itself, and never quietly delete them. Every correction to those stories is listed here, newest first. Spotted an error? Tell us: {contact}.</p>
 <ul>{entries}</ul>
 <a class="back" href="/">&larr; Latest stories</a>
 </body></html>
