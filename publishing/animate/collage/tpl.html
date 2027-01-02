@@ -83,7 +83,7 @@ IN(one,tO-.05,{s:.4,r:-3});tl.fromTo([gz,k4],{opacity:0},{opacity:1,duration:.12
 // 5 chain
 const kl=put(5,`<svg viewBox="128 560 62 100" width="290" height="468"><path d="__KL__" fill="#2f6b4f" stroke="#1b1712" stroke-width=".8"/></svg>`,375,-350,{c:'sh'});const klT=put(5,'Kerala',390,-590,{c:'tag ink',r:4,s:'font-size:44px'});
 const fld=im(5,'field',-135,-350,760,{r:-3});const road=document.createElement('div');road.style.cssText='left:-520px;top:128px;width:1040px;height:16px;background:repeating-linear-gradient(90deg,#1b1712 0 46px,transparent 46px 80px)';cells[5].append(road);
-const mi5=im(5,'mill',-300,350,390,{r:-2});const sh5=im(5,'shop',225,345,540,{r:2});const lo=im(5,'lorry',0,45,400);
+const mi5=im(5,'mill',-300,350,390,{r:-2});const sh5=im(5,'shop',225,312,510,{r:2});const lo=im(5,'lorry',0,45,400);
 const t5=V['06'].t0;IN(fld,t5-.3,{r:-3,s:1.2,v:.5});IN(kl,wd('06',/state/)-.1,{v:.4});IN(klT,wd('06',/state/)+.1,{r:4,q:0});
 tl.fromTo(lo,{x:-900},{x:-230,duration:1.1,ease:'power2.out'},wd('06',/buys/));tl.to(lo,{x:900,duration:1.5,ease:'power2.in'},wd('06',/becomes/));cue(wd('06',/buys/),'lorry',.8);cue(wd('06',/becomes/),'lorry',.8);tl.fromTo(road,{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)',duration:.7},t5+.1);
 IN(mi5,wd('06',/farmers/)+.1,{r:-2});IN(sh5,wd('06',/rice/)-.1,{r:2,v:.8});
@@ -124,7 +124,7 @@ function draw(t){const[x,y,s,r]=cam(t);world.style.transform=`translate(540px,80
  
  const c=CH.find(c=>t>=c.a&&t<c.b),h=c?c.map(w=>`<span class="${t>=w.t0-.03&&t<w.t1+.06?'on':''}">${w.w}</span>`).join(''):'';if(h!==last){cap.innerHTML=h;last=h}
  const st=Math.floor(t*8);jit.forEach((d,i)=>{if(d)d.style.transform=`rotate(${(((st*7+i*13)%5)-2)*.22}deg)`});
- const q=(t-c2)*1.6;lightEl.style.setProperty('--x',545+Math.sin(q*1.5)*300+'px');lightEl.style.setProperty('--y',720+Math.cos(q*1.1)*210+'px')}
+ const q=(t-c2)*1.6;const lx=Math.sin(q*1.5)*300,ly=Math.cos(q*1.1)*210;lightEl.style.setProperty('--x',545+lx+'px');lightEl.style.setProperty('--y',720+ly+'px');tor.style.rotate=(lx*.06-4)+'deg';tor.style.translate=(lx*.3-60)+'px 0px'}
 const pr={t:0};tl.to(pr,{t:DUR,duration:DUR,ease:'none',onUpdate:()=>draw(pr.t)},0);draw(0);window.CUES=CUES;
 window.__timelines=window.__timelines||{};window.__timelines.root=tl;
 </script></body></html>
