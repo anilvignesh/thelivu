@@ -55,8 +55,12 @@ if have:
 g=np.ones(N)
 for v in V.values():g[int(max(0,v['t0']-.1)*SR):int((v['t1']+.1)*SR)]=.42
 g=lp(g,4)
-m=mus*(g[:,None] if have else 1)*.75+fx*(.55+.45*g[:,None] if have else 1)
+m=mus*(g[:,None] if have else 1)*.62+fx*(.1+.9*g[:,None] if have else 1)
 if have:m+=vo[:,None]*1.0
 m=m[:int(D*SR)];m=np.tanh(m*1.0);f=np.minimum(1,(D-np.arange(len(m))/SR)/.5);m*=f[:,None]
 wavfile.write('mix.wav',SR,(np.clip(m,-1,1)*32767).astype(np.int16))
 subprocess.run('ffmpeg -v error -y -i mix.wav -af loudnorm=I=-14:TP=-1.2:LRA=9 -ar 48000 paddy/mix.wav',shell=True,check=True);print('voice',have,D)
+if have:
+    a=vo[:int(D*SR)];b=(mus*(g[:,None])*.62+fx*(.1+.9*g[:,None]))[:int(D*SR)].mean(1)
+    for k in sorted(V):
+        i,j=int(V[k]['t0']*SR),int(V[k]['t1']*SR);r=lambda x:10*np.log10((x[i:j]**2).mean()+1e-12);print(k,'voice over bed dB',round(r(a)-r(b),1))
