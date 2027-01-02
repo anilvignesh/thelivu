@@ -324,8 +324,45 @@ broken = ver.verify(Fake(outage), Spend(1), text="Some article", web=new_web())
 check("a recheck that failed is not a catch either", compare.plant_result(ver.render(broken)), "unfinished")
 check("the best link decides a claim", compare._better("supported", "dead_link"), "supported")
 rows = [{"gemini": {"audit": [{"result": "dead_link"}], "plant": "passed", "usd": .5, "seconds": 60},
-         "claude": {"error": "x"}}]
-check("the table prints with one side failed", "| link is dead | 1 | 0 |" in compare.table(rows, 1))
+         "claude": {"audit": []}}]
+check("the table prints", "| link is dead | 1 | 0 |" in compare.table(rows, 1))
+
+from google import genai                                         # noqa: E402
+
+import json                                                      # noqa: E402
+import weakref                                                   # noqa: E402
+from pathlib import Path                                         # noqa: E402
+
+
+class Gemini:
+    """Like the real client, it is useless once nothing holds on to it."""
+    def __init__(self, api_key=None):
+        me = weakref.ref(self)
+
+        def generate_content(**kw):
+            if me() is None:
+                raise RuntimeError("the client has been closed")
+            return NS(text="ok", usage_metadata=NS(candidates_token_count=10, prompt_token_count=10), candidates=[])
+        self.models = NS(generate_content=generate_content)
+
+
+real, genai.Client = genai.Client, Gemini
+check("the Gemini client is kept until it answers", compare.gemini("news-investigator", "x", "gemini-4-hydrogen", Spend(1)), "ok")
+
+
+def broken_client(api_key=None):
+    raise RuntimeError("no Gemini")
+
+
+genai.Client = broken_client
+out = Path(tempfile.mkdtemp())
+c = Fake()
+story = {"id": 1, "title": "t", "draft": "para " * 60, "report": "r"}
+text = compare.run(c, [story, story], 5, out)
+genai.Client = real
+saved = json.loads((out / "results.json").read_text())
+check("a broken side stops the test before the other side is paid for", ("the gemini side failed" in text, len(c.calls)), (True, 0))
+check("and what happened is saved", ("no Gemini" in saved["unfinished"]["gemini"]["error"], saved["stories"]), (True, []))
 
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall passed")
 raise SystemExit(bool(FAIL))

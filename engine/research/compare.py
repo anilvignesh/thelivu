@@ -53,7 +53,8 @@ def gemini(skill, text, model, spend):
     from shared.config import GEMINI_API_KEY
     if not spend.room(0.60):
         raise Stopped(f"spending limit: ${spend.usd:.2f} of ${spend.limit:.2f} used")
-    r = genai.Client(api_key=GEMINI_API_KEY).models.generate_content(
+    gem = genai.Client(api_key=GEMINI_API_KEY)              # keep it: a dropped client closes its connection
+    r = gem.models.generate_content(
         model=model, contents=text, config=types.GenerateContentConfig(
             system_instruction=mc.system_for(skill), max_output_tokens=16_384,
             tools=[types.Tool(google_search=types.GoogleSearch())]))
@@ -118,10 +119,10 @@ def _gate_line():
     return MARK("Trust gate", "KILL|HOLD|FRAMING-FIX|READY-FOR-HUMAN")
 
 
-def compare_story(client, story, spend):
+def compare_story(client, story, spend, row):
     from shared.config import GEMINI_MODEL, GEMINI_PRO_MODEL
     lead, planted = story["title"], mc.plant(story["draft"])
-    row = {"run": story["id"], "title": lead}
+    row.update(run=story["id"], title=lead)
     texts = {}
     for arm in ARMS:
         a = row[arm] = {}
@@ -138,15 +139,15 @@ def compare_story(client, story, spend):
                 check = ver.render(ver.verify(client, Spend(STAGE_LIMIT, spend), text=planted))
         except Stopped:
             raise
-        except Exception as e:                              # noqa: BLE001 - one side failing is a result
+        except Exception as e:                              # noqa: BLE001
+            # A fault in one side would repeat on every story while the other side kept costing money.
             a["error"] = f"{type(e).__name__}: {str(e)[:200]}"
-            continue
+            raise Stopped(f"the {arm} side failed: {a['error']}") from e
         a.update(usd=round(spend.usd - before, 3), seconds=round(time.time() - start),
                  plant=plant_result(check), dossier=texts[arm], recheck=check)
     shared = Web(client, Store(), spend)                    # both dossiers are read through one store
     for arm, text in texts.items():
         row[arm]["audit"] = audit(client, text, spend, shared)
-    return row
 
 
 def table(rows, spent, stopped=""):
@@ -170,7 +171,6 @@ def table(rows, spent, stopped=""):
     for key, label in (("caught", "invented allegation caught"), ("passed", "invented allegation passed as true"),
                        ("missed", "invented allegation never mentioned"), ("unfinished", "recheck did not finish")):
         line(label, lambda xs, key=key: sum(x.get("plant") == key for x in xs))
-    line("side failed with an error", lambda xs: sum("error" in x for x in xs))
     line("cost per story", lambda xs: "$%.2f" % (sum(x.get("usd", 0) for x in xs) / max(1, len(xs))))
     line("minutes per story", lambda xs: "%.1f" % (sum(x.get("seconds", 0) for x in xs) / 60 / max(1, len(xs))))
     return "\n".join(out) + "\n"
@@ -178,16 +178,20 @@ def table(rows, spent, stopped=""):
 
 def run(client, stories, max_usd, out):
     out.mkdir(parents=True, exist_ok=True)
-    spend, rows, stopped = Spend(max_usd), [], ""
+    spend, rows, unfinished, stopped = Spend(max_usd), [], {}, ""
     for s in stories:
+        unfinished = {}
         try:
-            rows.append(compare_story(client, s, spend))
+            compare_story(client, s, spend, unfinished)
+            rows.append(unfinished)
+            unfinished = {}
         except Stopped as e:
             stopped = str(e)
             break
         finally:
             (out / "results.json").write_text(json.dumps(
-                {"usd": round(spend.usd, 3), "by": spend.by, "stories": rows}, ensure_ascii=False, indent=1),
+                {"usd": round(spend.usd, 3), "by": spend.by, "stopped": stopped, "stories": rows,
+                 "unfinished": unfinished}, ensure_ascii=False, indent=1),
                 encoding="utf-8")
     text = table(rows, spend.usd, stopped)
     (out / "report.md").write_text(text, encoding="utf-8")
