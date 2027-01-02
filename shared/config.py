@@ -84,6 +84,26 @@ CONTACT_HANDLE = os.environ.get("CORRECTIONS_CONTACT") or "instagram.com/thelivu
 CHANNEL_PUBLIC_URL = os.environ.get("CHANNEL_PUBLIC_URL", "")
 # Public profile links shown in the homepage masthead and footer; a link appears only when its variable is set.
 INSTAGRAM_URL = os.environ.get("INSTAGRAM_URL", "")
+
+# The 1.0 launch (docs/launch-1.0.md). LAUNCH_AT is a UTC time, "2027-02-01 04:30:00". Empty, or still ahead: one front page
+# with every story, and no /beta. Once passed: stories published before it move to /beta in the old design, except the
+# ones named in LAUNCH_STORIES ("601,612"), which are part of 1.0.
+LAUNCH_AT = os.environ.get("THELIVU_LAUNCH_AT", "").strip()
+LAUNCH_STORIES = [int(x) for x in os.environ.get("THELIVU_LAUNCH_STORIES", "").split(",") if x.strip().isdigit()]
+
+
+def launch_cutoff():
+    """LAUNCH_AT as 'YYYY-MM-DD HH:MM:SS' once it has passed, else None. A value that isn't a time counts as not launched."""
+    import logging
+    from datetime import datetime, timezone
+    if not LAUNCH_AT:
+        return None
+    try:
+        at = datetime.strptime(LAUNCH_AT, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        logging.getLogger("config").error("THELIVU_LAUNCH_AT is not a UTC time like 2027-02-01 04:30:00: %r", LAUNCH_AT)
+        return None
+    return LAUNCH_AT if at <= datetime.now(timezone.utc).replace(tzinfo=None) else None
 YOUTUBE_URL = os.environ.get("YOUTUBE_URL", "")
 
 # --- Optional web search ---

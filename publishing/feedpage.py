@@ -318,11 +318,13 @@ def _filters(items, contact_handle):
     return '<div class="filters" role="group" aria-label="Filter by status" hidden>' + "".join(chips) + '</div>'
 
 
-def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, socials=(), base_url=""):
+def render_feed(items, contact_handle, channel_url="", page=1, has_more=False, socials=(), base_url="", beta_url=""):
     """items: rows from shared.db.get_feed_items(), newest first. The newest one with a usable title is the
-    lead; the rest are blocks in the grid."""
+    lead; the rest are blocks in the grid. beta_url: where the stories from before 1.0 live, once it has launched."""
+    beta = f'<div class="bar"><h2>Before 1.0</h2><a class="backlink" href="{_esc(beta_url, True)}">Our first stories, in the beta</a></div>' if beta_url else ""
+
     def out(body):
-        return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), masthead=header(socials), footer=footer([*socials, ("Link in bio", "/bio")]), body=body)
+        return _PAGE.format(base_css=BASE_CSS, share=share_tags(base_url), masthead=header(socials), footer=footer([*socials, ("Link in bio", "/bio")]), body=body + beta)
 
     pager = _pager(page, has_more)
     empty = '<p class="empty">First stories coming soon.</p>'

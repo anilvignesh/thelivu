@@ -3609,7 +3609,7 @@ def get_run_by_slug(slug):
         conn.close()
 
 
-def get_feed_items(limit=30, offset=0):
+def get_feed_items(limit=30, offset=0, era=None, cutoff=None, launch_stories=()):
     """Published stories for the public homepage feed (see publishing/feedpage.py):
     id, slug, draft_text (parsed client-side via publishing.parser for title/hook/
     confidence), updated_at, plus each story's most recent posted carousel (for a
@@ -3617,11 +3617,19 @@ def get_feed_items(limit=30, offset=0):
 
     'posted'/'approved_manual' and 'ready'/'posted' are deliberately the only
     statuses shown — a queued or failed carousel/reel has no real file behind it
-    yet, so surfacing it would 404 the image/video for a reader."""
+    yet, so surfacing it would 404 the image/video for a reader.
+
+    era: 'launch' or 'beta' keeps one side of the 1.0 launch (see launch_cutoff in
+    shared/config.py); launch_stories are run ids that count as 1.0 whatever their date."""
     conn = _conn()
     try:
         cur = conn.cursor()
         ph = "%s" if _is_postgres() else "?"
+        where, args = "", []
+        if era:
+            own = f" OR r.id IN ({','.join([ph] * len(launch_stories))})" if launch_stories else ""
+            where = f"AND {'NOT ' if era == 'beta' else ''}(p.published_at >= {ph}{own})"
+            args = [cutoff, *launch_stories]
         cur.execute(f"""
             SELECT r.id, r.slug, r.draft_text, r.updated_at, p.published_at,
                    (SELECT cr.id FROM carousel_runs cr
@@ -3638,11 +3646,25 @@ def get_feed_items(limit=30, offset=0):
             FROM pipeline_runs r
             JOIN (SELECT run_id, MAX(published_at) AS published_at
                   FROM publications GROUP BY run_id) p ON p.run_id = r.id
-            WHERE r.status = 'published' AND r.draft_text IS NOT NULL
+            WHERE r.status = 'published' AND r.draft_text IS NOT NULL {where}
             ORDER BY p.published_at DESC, r.id DESC
             LIMIT {ph} OFFSET {ph}
-        """, (limit, offset))
+        """, (*args, limit, offset))
         return _fetchall(cur)
+    finally:
+        conn.close()
+
+
+def is_beta_story(run_id, cutoff, launch_stories=()):
+    """True for a story on the beta side of the launch, by the same rule as get_feed_items."""
+    if run_id in launch_stories:
+        return False
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        ph = "%s" if _is_postgres() else "?"
+        cur.execute(f"SELECT 1 AS newer FROM publications WHERE run_id = {ph} AND published_at >= {ph} LIMIT 1", (run_id, cutoff))
+        return _fetchone(cur) is None
     finally:
         conn.close()
 
