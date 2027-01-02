@@ -43,7 +43,8 @@ def header(links=()):
 def footer(links=()):
     extra = "".join(f'<a href="{html.escape(u, quote=True)}" rel="noopener">{html.escape(n)}</a>' for n, u in links)
     return ('<footer class="foot"><p class="promise">Public records, explained, with the sources named.</p><nav><a href="/">All stories</a>'
-            f'<a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>')
+            f'<a href="/sources">Sources</a><a href="/corrections">Corrections</a>{extra}<a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>'
+            '<p class="sign" lang="ml" aria-hidden="true">തെളിവ്</p></footer>')
 
 
 ICON = '<meta name="theme-color" content="#07080B"><link rel="icon" type="image/png" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png">'
@@ -81,7 +82,7 @@ BASE_CSS = """
   body { background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.5; text-rendering: optimizeLegibility;
     min-height: 100vh; display: flex; flex-direction: column; }
   h1, h2, h3, h4 { font-weight: 800; letter-spacing: -.03em; line-height: 1.02; text-wrap: balance; overflow-wrap: break-word; }
-  p, li { text-wrap: pretty; }
+  p, li { text-wrap: pretty; overflow-wrap: break-word; }
   a { color: inherit; text-decoration-color: var(--link); text-decoration-thickness: 2px; text-underline-offset: .2em; }
 
   .t-l { font-size: clamp(3rem, 9vw, 7.6rem); letter-spacing: -.035em; line-height: .95; }
@@ -102,6 +103,26 @@ BASE_CSS = """
   .foot .promise { font-weight: 800; font-size: clamp(1.9rem, 4.4vw, 3.4rem); line-height: 1; letter-spacing: -.03em; max-width: 13em;
     margin-bottom: 1.6rem; text-wrap: balance; }
 
+  /* the name, as wide as the page: it lights up as you reach the end */
+  .foot .sign { font-family: 'Thelivu ml', 'Noto Sans Malayalam', var(--sans); font-weight: 800; font-size: calc((100vw - 2 * var(--gutter)) * .262); line-height: 1.25;
+    white-space: nowrap; color: var(--lamp); margin-top: clamp(1.5rem, 4vw, 3.5rem); user-select: none; }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .foot .sign { animation: name-lights linear both; animation-timeline: view(); animation-range: entry 30% entry 100%; }
+      @keyframes name-lights { from { color: #16181F; } 60% { color: #3B3626; } to { color: var(--lamp); } }
+    }
+  }
+
+  /* open a story and its headline and drawing travel with you */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    ::view-transition-group(story-title), ::view-transition-group(story-art) { animation-duration: 460ms; animation-timing-function: var(--ease-out); }
+    ::view-transition-old(story-title) { animation-duration: 120ms; }
+    ::view-transition-new(story-title) { animation-duration: 320ms; }
+    ::view-transition-old(story-title), ::view-transition-new(story-title) { width: auto; height: 100%; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; }
+  }
+
   /* the dark head of a page, then one column */
   .band { background: var(--night); color: #FFFFFF; padding: clamp(1.5rem, 4vw, 3.5rem) var(--gutter) clamp(2rem, 4.5vw, 4rem); }
   .band h1 { max-width: 14em; }
@@ -115,9 +136,24 @@ BASE_CSS = """
   main.page > p, main.page > ul { margin-bottom: 1rem; }
 
   /* drawings: lit = there, hollow = missing */
-  .art { display: block; width: 100%; height: auto; overflow: visible; }
+  .art { display: block; width: min(100%, calc(var(--tall, 100vh) * var(--r))); height: auto; overflow: visible; }   /* --tall: the most height it may take */
   .art .on { fill: var(--lamp); filter: drop-shadow(0 0 14px rgba(255, 224, 138, .34)); }
   .art .off { fill: var(--night); stroke: var(--off); stroke-width: 2.5; }
+  .art .bed { fill: none; stroke: var(--off); stroke-width: 2.5; opacity: 0; }
+  .art .was { fill: var(--lamp); opacity: 0; }
+  .art.small { display: none; }
+  @media (max-width: 52rem) { .art.small { display: block; } .art.large { display: none; } }
+  /* the one piece of theatre: every light comes on from left to right, then the missing ones go out. Without motion the drawing is simply
+     there, in its final state. */
+  @media (prefers-reduced-motion: no-preference) {
+    .play .bed { animation: bed 1.3s linear; }
+    .play .on path { animation: come-on 260ms var(--ease-out) backwards; animation-delay: calc(150ms + var(--x) * 800ms); }
+    .play .was { animation: come-on 260ms var(--ease-out) backwards, go-out 340ms ease-in forwards;
+      animation-delay: calc(150ms + var(--x) * 800ms), calc(1500ms + var(--i) * 1300ms); animation-fill-mode: both, forwards; }
+    @keyframes bed { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes come-on { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes go-out { from { opacity: 1; } to { opacity: 0; } }
+  }
   .art-note { color: var(--haze); font-size: .95rem; line-height: 1.45; max-width: 42rem; margin: 1rem 0 clamp(1.6rem, 3.4vw, 3rem); }
   .art:has(+ .art-note) { margin-bottom: 0 !important; }
 

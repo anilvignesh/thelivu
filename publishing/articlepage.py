@@ -159,10 +159,13 @@ _PAGE = """<!DOCTYPE html>
 <meta property="og:title" content="{title_attr}">
 <meta property="og:description" content="{hook_attr}">
 {share}
+<script>addEventListener('pagereveal', function(e) {{ if (e.viewTransition) document.documentElement.classList.add('carried'); }});</script>
 <style>
 {base_css}
+  .carried .band * {{ animation: none !important; }}   /* arriving with the drawing in hand, its lights are already on */
   .band .meta {{ margin-top: clamp(1.2rem, 2.5vw, 2rem); }}
-  .band .art {{ max-height: 34vh; margin-bottom: clamp(1.6rem, 3.4vw, 3rem); }}
+  .band h1 {{ view-transition-name: story-title; }}
+  .band .art {{ view-transition-name: story-art; --tall: 38vh; margin-bottom: clamp(1.6rem, 3.4vw, 3rem); }}
   article {{ font-size: 1.125rem; line-height: 1.65; width: 100%; max-width: calc(38rem + 2 * var(--gutter)); margin: 0 auto; padding: clamp(2rem, 4vw, 3.5rem) var(--gutter) 3rem; }}
   article h2 {{ font-size: clamp(1.75rem, 3.6vw, 2.3rem); line-height: 1.08; margin: 3rem 0 1rem; }}
   article h3, article h4 {{ margin: 2rem 0 .6rem; line-height: 1.25; font-size: 1.3rem; letter-spacing: -.015em; }}
@@ -195,7 +198,7 @@ _PAGE = """<!DOCTYPE html>
 <body>
 <div id="reading-progress"></div>
 {header}
-<div class="band">{art}{art_note}<h1 class="{size}">{title}</h1>
+<div class="band play">{art}{art_note}<h1 class="{size}">{title}</h1>
 <p class="meta">{status}</p></div>
 <article>
 {body}
@@ -210,21 +213,6 @@ _PAGE = """<!DOCTYPE html>
   }}
   document.addEventListener('scroll', update, {{passive: true}});
   update();
-}})();
-</script>
-<script src="/static/gsap.min.js"></script>
-<script src="/static/ScrollTrigger.min.js"></script>
-<script>
-(function() {{
-  if (!window.gsap || !window.ScrollTrigger) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  gsap.registerPlugin(ScrollTrigger);
-  gsap.utils.toArray('[data-reveal]').forEach(function(el) {{
-    gsap.fromTo(el, {{opacity: 0, y: 10}}, {{
-      opacity: 1, y: 0, duration: .35, ease: 'power3.out',
-      scrollTrigger: {{trigger: el, start: 'top 90%'}}
-    }});
-  }});
 }})();
 </script>
 </body>
@@ -291,7 +279,7 @@ def render_article(article, published_at=None, slides=None, reel_id=None, correc
         share=share_tags(base_url, f"share/{int(run_id)}.png" if run_id else "share/site.png"),
         header=header(),
         footer=footer(),
-        size=title_size(article.title) + ("" if art else " pool"), art=svg(art) if art else "",
+        size=title_size(article.title) + ("" if art else " pool"), art=svg(art, head=True) if art else "",
         art_note=f'<p class="art-note">{html.escape(art.note)}</p>' if art and art.note else "",
         status=status_block(article.confidence_label, "Published " + (date or "recently")),
         body=_corrections_html(corrections) + _reel_figure(reel_id, article.title) + _blocks_to_html(article.blocks, slides),

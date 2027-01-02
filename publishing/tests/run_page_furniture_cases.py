@@ -142,9 +142,11 @@ def t_bold_look():
     from publishing.lightart import ART, svg
     for run, art in ART.items():
         check(f"the drawing for story {run} draws everywhere", svg(art).startswith("<svg") and len(render_cover("Ok", art)) and len(render_card("Ok", "Confirmed", art)))
-        if art.tall:
-            check(f"and is the same share in both shapes", sum(on for on, _ in art.shapes) == sum(on for on, _ in art.tall.shapes) and len(art.shapes) == len(art.tall.shapes))
+        for other in (art.tall, art.wide):   # the plots and the gate are pictures without a note, not counts
+            if other and art.note:
+                check("and has the same count in its other shape", sorted(on for on, _ in art.shapes) == sorted(on for on, _ in other.shapes))
     check("a very long headline drops the drawing, not the cover", len(render_cover("word salad headline " * 25, ART[601])) > 0)
+    check("what was never there is never shown lit, not even for a moment", 'class="was"' not in svg(ART[417], head=True) + svg(ART[561], head=True) and 'class="was"' in svg(ART[601]))
     check("story 601 has 52 lights on and 48 off", [sum(on for on, _ in ART[601].shapes), len(ART[601].shapes)] == [52, 100])
 
     from publishing.sharecard import SITE_LINE, face_for
