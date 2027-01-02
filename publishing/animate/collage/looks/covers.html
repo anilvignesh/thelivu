@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><style>
+@font-face{font-family:Sch;src:url(f2/schibsted-grotesk-latin-wght-normal.woff2);font-weight:400 900}
+@font-face{font-family:Dela;src:url(f2/dela-gothic-one-latin-400-normal.woff2)}
+@font-face{font-family:Bal;src:url(f2/baloo-chettan-2-malayalam-800-normal.woff2);font-weight:800}
+@font-face{font-family:Anek;src:url(a/AnekM.woff2);font-weight:100 800}
+@font-face{font-family:Ar;src:url(a/ArchivoW.woff2);font-weight:100 900;font-stretch:62% 125%}
+*{box-sizing:border-box;margin:0}body{width:2280px;padding:50px;background:#ECECEC;font-family:Ar;color:#14110B}h2{font-size:54px;font-weight:800;letter-spacing:-.02em;margin:0 0 20px}
+.g{display:flex;gap:8px;margin-bottom:60px}.c{position:relative;width:357px;height:476px;overflow:hidden}.c>*{position:absolute}.c .t{left:22px;right:10px;bottom:24px}.c .m{left:22px;top:18px}svg{left:0;top:0}
+</style><h2>Light</h2><div class=g id=D></div><h2>Kerala print</h2><div class=g id=E></div><script>
+const H=['Someone else signed your plot away','Nearly half the paddy wasn’t there.','The gate that was never opened','The hearing six governments skipped','47.56 lakh names off Delhi’s voter rolls','What SBI confirmed, and what it didn’t'];
+// each shape: [path or rect, here(1) or missing(0)]
+const r=(x,y,w,h)=>`M${x} ${y}h${w}v${h}h${-w}z`,o=(x,y,R)=>`M${x-R} ${y}a${R} ${R} 0 1 0 ${2*R} 0a${R} ${R} 0 1 0 ${-2*R} 0z`;
+const A=[[],[],[],[],[],[]];
+for(let i=0;i<12;i++)A[0].push([r(24+i%4*79,84+Math.floor(i/4)*62,72,55),i==6?0:1]);
+for(let i=0;i<11;i++)A[2].push([r(26+i*28.6,92,14,160),1]);A[2].push([r(20,112,317,12),1],[r(20,222,317,12),1]);
+for(let i=0;i<7;i++){const x=i==6?152:24+i%3*112,y=i==6?84:Math.floor(i/3)*82+[84,84][0]+0;A[3].push([`M${24+(i%4)*82} ${88+Math.floor(i/4)*84}h12v34h38v36h-10v-24h-30v24h-10z`,i==0?1:0])}
+let s=7;const R=()=>(s=(s*16807)%2147483647)/2147483647;for(let i=0;i<32;i++){const x=42+i%8*39,y=92+Math.floor(i/8)*46;A[4].push([o(x,y,8)+`M${x-14} ${y+28}a14 16 0 0 1 28 0z`,R()<.3?0:1])}
+for(let i=0;i<7;i++)A[5].push([r(40,90+i*23,[250,277,220,265,277,190,240][i],13),i<3?1:0]);
+const svg=(k,on,off,ex='')=>`<svg width=357 height=476>${ex}${A[k].map(([d,h])=>`<path d="${d}" ${h?on:off} />`).join('')}</svg>`;
+H.forEach((h,i)=>{
+D.innerHTML+=`<div class=c style="background:#07080B;color:#fff">${i==1?'<div style="inset:0 0 30% 0;background:url(a/sacks.jpg) 42% 0/auto 340px;filter:brightness(.2)"></div><div style="inset:0 0 30% 0;background:url(a/sacks.jpg) 42% 0/auto 340px;-webkit-mask:radial-gradient(ellipse 150px 120px at 52% 46%,#000 50%,transparent)"></div><div style="inset:0;background:linear-gradient(transparent 45%,#07080B 68%)"></div>':`<div style="left:-100px;top:-60px;width:557px;height:480px;background:radial-gradient(ellipse 240px 190px at 50% 48%,rgba(255,224,138,.22),transparent)"></div>`+svg(i,'fill="#FFE08A" style="filter:drop-shadow(0 0 9px rgba(255,224,138,.6))"','fill="#07080B" stroke="#6b7489" stroke-width="2.5"')}<div class=m style="font:800 40px/1.2 Anek;color:#FFE08A">തെളിവ്</div><div class=t style="font:800 47px/1 Sch;letter-spacing:-.035em">${h}</div></div>`;
+const iv=i==3||i==4,ink=iv?'#F6F3EA':'#14288C',dot=iv?'#FF6E93':'#FF4878';
+E.innerHTML+=`<div class=c style="background:${iv?'#14288C':'#F6F3EA'};color:${ink}">${i==1?'<div style="inset:215px 0 0 0;background:url(a/ht_sacks.png) 50% 20%/470px"></div>':`<svg width=357 height=476 style="left:5px;top:4px"><defs><pattern id=p${i} width=8 height=8 patternUnits=userSpaceOnUse patternTransform=rotate(45)><circle cx=4 cy=4 r=2.9 fill="${dot}"/></pattern></defs>${A[i].map(([d,k])=>`<path d="${d}" fill="${k?dot:`url(#p${i})`}"/>`).join('')}</svg>`+svg(i,`fill="${ink}"`,'fill="none"')}<div class=m style="font:800 48px/1.2 Bal;text-shadow:3px 2px 0 ${dot}">തെളിവ്</div><div class=t style="font:400 ${i==3?37:39}px/1.08 Dela;letter-spacing:-.02em;${i==1?'bottom:auto;top:78px;font-size:34px':''}">${h}</div></div>`});
+</script>
