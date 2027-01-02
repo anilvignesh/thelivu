@@ -1,0 +1,372 @@
+/// Paddy count. The computer's 100 sacks, the auditors' torch, and the 48 that were not there.
+/// Trial remake of 4.58 s to 16.74 s of the paddy audit reel (1080 x 1920 points, 30 fps).
+namespace bloodshot.paddy_count
+
+priv const MARI: ui.Color = ui.Color.srgb(255u8, 182u8, 18u8, 1.0)
+priv const INK: ui.Color = ui.Color.srgb(20u8, 17u8, 11u8, 1.0)
+priv const WHITE: ui.Color = ui.Color.srgb(255u8, 255u8, 255u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(163u8, 159u8, 149u8, 1.0)
+
+// Film time of each moment, in seconds from the start of this clip.
+priv const T_DARK: f32 = 6.18
+priv const T_LIGHT: f32 = 9.08
+priv const T_48: f32 = 10.48
+priv const DUR_MS: u64 = 12167
+
+priv const ROW: u32 = 1u32
+priv const SACK: u32 = 2u32
+priv const KEPT: u32 = 3u32
+priv const GONE: u32 = 4u32
+priv const TORCH: u32 = 5u32
+priv const STRIPES: u32 = 6u32
+
+priv const GX: f32 = 60.0
+priv const GY: f32 = 650.0
+priv const MISSING: [u64; 48] = [
+    2, 3, 4, 5, 6, 9, 10, 11, 13, 15, 16, 17, 18, 19, 21, 24, 27, 32, 33, 34, 35, 36, 37, 42,
+    43, 46, 47, 48, 50, 57, 59, 61, 64, 65, 67, 68, 75, 77, 80, 84, 86, 87, 88, 89, 92, 93, 95, 96,
+]
+
+/// One line of type, placed word by word so word gaps can be set like the reel's CSS.
+/// It is drawn as text, not as outline shapes: on Linux, Bloodshot does not smooth shape edges.
+pub struct Line {
+    pub words: Vec<str>, pub xs: Vec<f32>, pub ws: Vec<f32>, pub edges: Vec<Vec<f32>>
+    pub face: u8, pub size: f32, pub track: f32, pub seat: f32
+}
+
+priv fn line(text: [str], slot: u8, size: f32, track: f32, gap_em: f32) -> Line needs { bloodshot.TextHost } {
+    let words: Vec<str> = []
+    let xs: Vec<f32> = []
+    let ws: Vec<f32> = []
+    let edges: Vec<Vec<f32>> = []
+    let x: f32 = 0.0
+    for i in 0..text.len {
+        let at = bloodshot.exact_char_offsets(text[i], size, slot)
+        let w = at[at.len() - 1] + track * size * (at.len() - 1).to_f32()
+        words.push(text[i].clone())
+        xs.push(x)
+        ws.push(w)
+        edges.push(move at)
+        x = x + w + gap_em * size
+    }
+    // Where the baseline sits inside Bloodshot's line box, in ems (Anek Malayalam, then Archivo).
+    let seat: f32 = if slot == 19u8 { 0.9167 } else { 0.9494 }
+    Line { words: move words, xs: move xs, ws: move ws, edges: move edges, face: slot, size, track, seat }
+}
+
+priv fn head(text: [str], size: f32) -> Line needs { bloodshot.TextHost } {
+    line(text, 16u8, size, -0.012, 0.156)
+}
+priv fn label(text: [str], size: f32) -> Line needs { bloodshot.TextHost } {
+    line(text, 17u8, size, -0.01, 0.169)
+}
+
+/// Where a CSS line box at `top` puts its baseline, for Archivo (ascent 0.878, descent 0.210).
+priv fn base(top: f32, size: f32, line_h: f32) -> f32 { top + size * (line_h * 0.5 + 0.334) }
+
+/// Draws `l` at (`x`, baseline `y`).
+priv fn put(mut v: ui.View<bloodshot.PreviewMsg>, mut st: bloodshot.Stage, key: str, l: Line, x: f32, y: f32, ink: ui.Color, alpha: f32 = 1.0) {
+    for i in 0..l.words.len() {
+        word(mut v, mut st, "$key$i", l, i, x + l.xs[i], y, ui.Color { a: alpha, ..ink })
+    }
+}
+priv fn word(mut v: ui.View<bloodshot.PreviewMsg>, mut st: bloodshot.Stage, key: str, l: Line, i: u64, x: f32, y: f32, ink: ui.Color) {
+    let style = bloodshot.TypeStyle { size_pt: l.size, face: l.face, ink, tracking_em: l.track }
+    let spec = bloodshot.StyledTextSpec { x, y: y - l.seat * l.size, style }
+    if l.face == 19u8 {
+        bloodshot.draw_text_styled(mut v, mut st, key, l.words[i], spec)
+    } else {
+        bloodshot.draw_text_tracked_at(mut v, mut st, key, l.words[i], l.edges[i], spec)
+    }
+}
+/// Opens a layer scaled by `s` about (`px`, `py`).
+priv fn zoom(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, s: f32, px: f32, py: f32, opacity: f32 = 1.0) {
+    st.layer_begin(v, bloodshot.gpu.LayerTransform { sx: s, sy: s, anchor_x: px, anchor_y: py, opacity })
+}
+
+priv fn rect(mut st: bloodshot.Stage, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    let pts: [ui.canvas.Pt; 4] = [
+        ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + w, y), ui.canvas.Pt.new(x + w, y + h), ui.canvas.Pt.new(x, y + h),
+    ]
+    st.fill_polygon(pts, ink, 1.0)
+}
+
+/// 0..1 progress of a move that starts at `at` and lasts `dur` seconds.
+priv fn prog(t: f32, at: f32, dur: f32) -> f32 { ui.clamp01((t - at) / dur) }
+priv fn in3(u: f32) -> f32 { u * u * u }
+priv fn in5(u: f32) -> f32 { u * u * u * u * u }
+priv fn out5(u: f32) -> f32 { let k = 1.0 - u; 1.0 - k * k * k * k * k }
+
+/// A caption card: its words, when it shows, and when each word lights up.
+pub struct Cap { pub line: Line, pub from: f32, pub to: f32, pub on: Vec<f32>, pub off: Vec<f32> }
+
+priv fn cap(text: [str], from: f32, to: f32, on: [f32], off: [f32]) -> Cap needs { bloodshot.TextHost } {
+    let a: Vec<f32> = []
+    let b: Vec<f32> = []
+    for i in 0..on.len { a.push(on[i]); b.push(off[i]) }
+    // 22 points of padding separate neighbouring words.
+    Cap { line: line(text, 17u8, 60.0, 0.0, 22.0 / 60.0), from, to, on: move a, off: move b }
+}
+
+pub struct Count {
+    pub mark: Line, pub source: Line
+    pub on_computer: Line, pub number: Line, pub tonnes: Line
+    pub then: Line, pub counted: Line
+    pub p48: Line, pub not_there: Line, pub of_stock: Line, pub showed: Line
+    pub caps: Vec<Cap>
+}
+
+priv fn stack(mut st: bloodshot.Stage, t: f32) {
+    for k in 0..10 {
+        let r = 9 - k
+        let start = 0.1 + k.to_f32() * 0.13
+        let y = GY + r.to_f32() * 72.0
+        if t >= start + 0.27 {
+            st.image(ROW, ui.Rect.new(GX, y, 960.0, 77.0), 1.0)
+        } else if t > start {
+            for c in 0..10 {
+                let u = in3(prog(t, start + c.to_f32() * 0.012, 0.16))
+                st.image(SACK, ui.Rect.new(GX + c.to_f32() * 96.0, y - 60.0 * (1.0 - u), 90.0, 77.0), u)
+            }
+        }
+    }
+}
+
+// The sack, traced from the reel's drawing on a 1104-point grid, 90 points wide when drawn.
+priv const SACK_SCALE: f32 = 90.0 / 1104.0
+priv const OUTER: [f32; 24] = [
+    205.0, 282.0, 420.0, 243.0, 680.0, 241.0, 905.0, 282.0, 938.0, 400.0, 940.0, 580.0,
+    915.0, 715.0, 700.0, 760.0, 520.0, 773.0, 400.0, 760.0, 205.0, 722.0, 163.0, 520.0,
+]
+priv const INNER: [f32; 24] = [
+    218.0, 297.0, 424.0, 262.0, 676.0, 260.0, 892.0, 298.0, 918.0, 404.0, 921.0, 576.0,
+    900.0, 702.0, 696.0, 742.0, 520.0, 754.0, 404.0, 742.0, 220.0, 707.0, 183.0, 520.0,
+]
+priv const SHADE: [f32; 12] = [760.0, 275.0, 892.0, 298.0, 921.0, 490.0, 900.0, 702.0, 765.0, 729.0, 805.0, 520.0]
+priv const BAR_1: [f32; 8] = [388.0, 440.0, 716.0, 444.0, 716.0, 475.0, 388.0, 468.0]
+priv const BAR_2: [f32; 8] = [445.0, 517.0, 656.0, 520.0, 656.0, 552.0, 448.0, 551.0]
+priv const EAR_1: [f32; 8] = [142.0, 226.0, 156.0, 213.0, 218.0, 278.0, 204.0, 290.0]
+priv const EAR_2: [f32; 8] = [160.0, 318.0, 206.0, 292.0, 216.0, 306.0, 170.0, 333.0]
+priv const EAR_3: [f32; 8] = [953.0, 206.0, 966.0, 220.0, 908.0, 288.0, 894.0, 276.0]
+priv const EAR_4: [f32; 8] = [898.0, 288.0, 960.0, 326.0, 952.0, 341.0, 890.0, 302.0]
+priv const SACK_TAN: ui.Color = ui.Color.srgb(214u8, 177u8, 112u8, 1.0)
+priv const SACK_DARK: ui.Color = ui.Color.srgb(165u8, 137u8, 88u8, 1.0)
+priv const SACK_GREEN: ui.Color = ui.Color.srgb(78u8, 128u8, 90u8, 1.0)
+priv const SACK_LINE: ui.Color = ui.Color.srgb(30u8, 25u8, 22u8, 1.0)
+
+/// One drawn piece of a sack, turned by (`c`, `s`) about the sack's centre at (`ox`, `oy`).
+priv fn piece(mut st: bloodshot.Stage, pts: [f32], ink: ui.Color, ox: f32, oy: f32, c: f32, s: f32) {
+    let out: [ui.canvas.Pt; 12] = [ui.canvas.Pt.new(0.0, 0.0); 12]
+    let n = pts.len / 2
+    for i in 0..n {
+        let x = pts[i * 2] * SACK_SCALE - 45.0
+        let y = pts[i * 2 + 1] * SACK_SCALE - 29.0
+        out[i] = ui.canvas.Pt.new(ox + c * x - s * y, oy + s * x + c * y)
+    }
+    st.fill_polygon(out[0..n], ink, 1.0)
+}
+
+/// The 48 missing sacks drop out of their places, last one first, each turning as it goes.
+/// A sack at rest is the picture. A moving one is drawn as shapes, so all of them share one layer:
+/// a layer per sack took about 13 s a frame on a software renderer.
+priv fn falling(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: f32) {
+    for k in 0..48 {
+        if t > T_LIGHT + k.to_f32() * 0.02 { continue }
+        let i = MISSING[47 - k]
+        st.image(SACK, ui.Rect.new(GX + (i % 10).to_f32() * 96.0, GY + (i / 10).to_f32() * 72.0, 90.0, 77.0), 1.0)
+    }
+    if t <= T_LIGHT { return }
+    st.bleed_begin(v)
+    st.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    for k in 0..48 {
+        let u = prog(t, T_LIGHT + k.to_f32() * 0.02, 0.6)
+        if u <= 0.0 || u >= 1.0 { continue }
+        let i = MISSING[47 - k]
+        let e = in3(u)
+        let side: f32 = if k % 2 == 1 { 1.0 } else { -1.0 }
+        let a = side * (30.0 + (k % 5).to_f32() * 16.0) * e * 0.0174532925
+        let c = std.f32.cos(a)
+        let s = std.f32.sin(a)
+        let ox = GX + (i % 10).to_f32() * 96.0 + 45.0 + ((k % 7).to_f32() - 3.0) * 30.0 * e
+        let oy = GY + (i / 10).to_f32() * 72.0 + 29.0 + 900.0 * e
+        piece(mut st, EAR_1, SACK_LINE, ox, oy, c, s)
+        piece(mut st, EAR_2, SACK_LINE, ox, oy, c, s)
+        piece(mut st, EAR_3, SACK_LINE, ox, oy, c, s)
+        piece(mut st, EAR_4, SACK_LINE, ox, oy, c, s)
+        piece(mut st, OUTER, SACK_LINE, ox, oy, c, s)
+        piece(mut st, INNER, SACK_TAN, ox, oy, c, s)
+        piece(mut st, SHADE, SACK_DARK, ox, oy, c, s)
+        piece(mut st, BAR_1, SACK_GREEN, ox, oy, c, s)
+        piece(mut st, BAR_2, SACK_GREEN, ox, oy, c, s)
+    }
+    st.layer_end(v)
+    st.bleed_end(v)
+}
+
+impl bloodshot.Painter for Count {
+    fn draw(r: Count, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = bloodshot.secs(sample.t_ns)
+        let light = t < T_DARK
+        let paper = if light { MARI } else { INK }
+        let root_st = v.style(ui.Style { bg: .Some(paper) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.plate_ground_full(paper)
+            if light {
+                stack(mut stage, t)
+            } else if t < T_48 {
+                let shown = prog(t, T_LIGHT - 0.1, 0.05)
+                stage.image(GONE, ui.Rect.new(GX, GY, 960.0, 800.0), shown)
+                stage.image(KEPT, ui.Rect.new(GX, GY, 960.0, 800.0), 1.0)
+                falling(mut stage, v, t)
+                let q = t - T_DARK
+                let dark = 1.0 - prog(t, T_LIGHT - 0.12, 0.12)
+                if dark > 0.0 {
+                    let cx = 540.0 + std.f32.sin(q * 2.6 - 1.2) * 330.0
+                    let cy = 1090.0 + std.f32.cos(q * 1.9) * 150.0
+                    stage.bleed_begin(v)
+                    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                    stage.image(TORCH, ui.Rect.new(cx - 1080.0, cy - 1920.0, 2160.0, 3840.0), dark)
+                    stage.layer_end(v)
+                    stage.bleed_end(v)
+                }
+            } else {
+                let u = prog(t, T_48, 0.16)
+                stage.image(STRIPES, ui.Rect.new(0.0, 0.0, 1080.0, 921.6 * u * u * u * u), 1.0)
+            }
+
+            // Type sits in layers above every picture.
+            if light {
+                let beat = prog(t, 3.49, 0.1) - prog(t, 3.59, 0.1)
+                zoom(mut stage, v, 1.0 + 0.045 * beat, 54.0, 400.0)
+                put(mut v, mut stage, "number", r.number, 54.0, base(300.0, 240.0, 0.84), INK)
+            } else if t >= T_48 {
+                let hit = in5(prog(t, T_48 - 0.01, 0.15))
+                stage.bleed_begin(v)
+                zoom(mut stage, v, 1.35 - 0.35 * hit, 44.0, 470.0, hit)
+                put(mut v, mut stage, "p48", r.p48, 44.0, base(190.0, 600.0, 0.78), WHITE)
+                stage.layer_end(v)
+                let slide = out5(prog(t, T_48 + 0.26, 0.2))
+                if slide > 0.0 {
+                    stage.layer_begin(v, bloodshot.gpu.LayerTransform { tx: -1100.0 * (1.0 - slide) })
+                    put(mut v, mut stage, "not", r.not_there, 56.0, base(715.0, 190.0, 0.84), WHITE)
+                    stage.layer_end(v)
+                }
+                stage.bleed_end(v)
+            }
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+            if light {
+                put(mut v, mut stage, "on", r.on_computer, 60.0, base(210.0, 60.0, 1.12), INK)
+                put(mut v, mut stage, "tonnes", r.tonnes, 60.0, base(545.0, 60.0, 1.12), INK)
+            } else if t < T_48 {
+                put(mut v, mut stage, "then", r.then, 58.0, base(300.0, 200.0, 0.84), MARI)
+                put(mut v, mut stage, "counted", r.counted, 58.0, base(468.0, 200.0, 0.84), MARI)
+            } else {
+                let fade = prog(t, T_48 + 0.5, 0.12)
+                put(mut v, mut stage, "stock", r.of_stock, 56.0, base(1010.0, 156.0, 0.92), MARI, fade)
+                put(mut v, mut stage, "showed", r.showed, 56.0, base(1153.5, 156.0, 0.92), MARI, fade)
+            }
+
+            rect(mut stage, 0.0, 0.0, 372.0, 134.0, INK)
+            put(mut v, mut stage, "mark", r.mark, 60.0, 101.0, MARI)
+            let last = r.source.xs.len() - 1
+            put(mut v, mut stage, "source", r.source, 1020.0 - r.source.xs[last] - r.source.ws[last], 94.0, if light { INK } else { WHITE })
+
+            for c in 0..r.caps.len() {
+                if t < r.caps[c].from || t >= r.caps[c].to { continue }
+                let n = r.caps[c].on.len()
+                for i in 0..n {
+                    let x = 66.0 + r.caps[c].line.xs[i]
+                    rect(mut stage, x - 6.0, 1420.0, r.caps[c].line.ws[i] + 22.0, 92.0, INK)
+                }
+                for i in 0..n {
+                    let lit = t >= r.caps[c].on[i] && t < r.caps[c].off[i]
+                    let ink = if lit { WHITE } else { DIM }
+                    word(mut v, mut stage, "cap${c}_$i", r.caps[c].line, i, 66.0 + r.caps[c].line.xs[i], base(1426.0, 60.0, 1.3), ink)
+                }
+            }
+            stage.layer_end(v)
+        }
+    }
+}
+
+priv const FONTS: [str; 4] = ["head.ttf", "label.ttf", "small.ttf", "anek.ttf"]
+priv const DIR: str = "assets/paddy_count/"
+
+priv fn build_scene() -> bloodshot.Scene<Count> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let fonts: Vec<bloodshot.FontSpec> = []
+    for i in 0..4 {
+        let slot = (16 + i).to_u8()
+        let path = "${DIR}${FONTS[i]}"
+        if !bloodshot.register_font_file(path, slot) { fail bloodshot.err(bloodshot.ErrorKind.Host, "missing font $path") }
+        fonts.push(bloodshot.FontSpec { slot, spec: path })
+    }
+    let images: Vec<bloodshot.ImageSpec> = [
+        bloodshot.ImageSpec { slot: ROW, path: "${DIR}row.png" }
+        bloodshot.ImageSpec { slot: SACK, path: "${DIR}sack.png" }
+        bloodshot.ImageSpec { slot: KEPT, path: "${DIR}kept.png" }
+        bloodshot.ImageSpec { slot: GONE, path: "${DIR}gone.png" }
+        bloodshot.ImageSpec { slot: TORCH, path: "${DIR}torch.png" }
+        bloodshot.ImageSpec { slot: STRIPES, path: "${DIR}stripes.png" }
+    ]
+    let caps: Vec<Cap> = []
+    caps.push(cap(["On", "the", "computer,"], 0.26, 0.97, [0.29, 0.37, 0.42], [0.46, 0.51, 0.93]))
+    caps.push(cap(["fourteen", "Kerala", "rice", "mills"], 0.97, 2.73, [1.0, 1.24, 1.86, 1.94], [1.33, 1.95, 2.03, 2.43]))
+    caps.push(cap(["held", "more", "than", "one"], 2.73, 3.43, [2.76, 2.88, 3.0, 3.24], [2.97, 3.09, 3.33, 3.55]))
+    caps.push(cap(["lakh", "twenty", "four", "thousand"], 3.43, 4.57, [3.46, 3.76, 4.17, 4.28], [3.85, 4.15, 4.37, 4.69]))
+    caps.push(cap(["tonnes", "of", "paddy."], 4.57, 5.74, [4.6, 4.88, 5.16], [4.97, 5.25, 5.55]))
+    caps.push(cap(["Then", "auditors", "walked", "in,"], 6.25, 7.42, [6.28, 6.43, 6.93, 7.23], [6.52, 7.02, 7.32, 7.54]))
+    caps.push(cap(["and", "counted."], 7.42, 8.77, [7.45, 8.18], [7.62, 8.58]))
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Computer")
+    seq.seek(bloodshot.ms(6180))
+    let _ = seq.beat("Torch")
+    seq.seek(bloodshot.ms(9080))
+    let _ = seq.beat("Gone")
+    seq.seek(bloodshot.ms(10480))
+    let _ = seq.beat("48")
+    seq.seek(bloodshot.ms(DUR_MS))
+    bloodshot.Scene<Count> {
+        title: "Paddy count", duration_ns: bloodshot.ms(DUR_MS), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1080u32), height_px: bloodshot.EvenPx(1920u32), fps: bloodshot.Fps(30u32)
+            scale: bloodshot.BackingScale.OneX, shutter_samples: bloodshot.SubSamples(8u8)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        rig: Count {
+            mark: line(["തെളിവ്"], 19u8, 74.0, 0.0, 0.0)
+            source: line(["CAG", "Report", "No.", "5", "of", "2026"], 18u8, 36.0, 0.0, 0.196)
+            on_computer: label(["On", "the", "computer"], 60.0)
+            number: head(["1,24,587"], 240.0)
+            tonnes: label(["tonnes", "of", "paddy"], 60.0)
+            then: head(["Then", "auditors"], 200.0)
+            counted: head(["counted."], 200.0)
+            p48: head(["48%"], 600.0)
+            not_there: head(["was", "not", "there"], 190.0)
+            of_stock: head(["of", "the", "stock", "the"], 156.0)
+            showed: head(["computer", "showed"], 156.0)
+            caps: move caps
+        }
+        audio: [], fonts: move fonts, images: move images
+        cuts: [bloodshot.ms(6180), bloodshot.ms(10480)]
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        bloodshot.run_scene_cli(build_scene()?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Paddy count: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}
