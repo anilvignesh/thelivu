@@ -13,7 +13,7 @@ os.environ.pop("DATABASE_URL", None)
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="thelivu-gemini-"), "test.db")
 
 from engine.agents import skill_runner as sr                    # noqa: E402
-from shared import db, quota                                    # noqa: E402
+from shared import budget, db, quota                                    # noqa: E402
 
 FAIL = []
 
@@ -51,6 +51,9 @@ def verify():
         return f"raised: {e}"
 
 
+real_status = budget.status
+budget.status = lambda: (0.0, 1.00, False)
+
 print("a full reply:")
 gemini("## Trust gate: HOLD", "FinishReason.STOP")
 check("comes back unchanged", verify(), "## Trust gate: HOLD")
@@ -65,6 +68,30 @@ check("and when it has none", verify().startswith("raised: Gemini response trunc
 
 check("and is not mistaken for a billing or key problem",
       sr._classify_error("gemini", ValueError(verify())), None)
+
+print("today's budget:")
+gemini("## Trust gate: HOLD", "FinishReason.STOP")
+for label, status, want in [
+    ("leaves only what it can pay for", (0.70, 1.00, False), 20_000),
+    ("never goes below the old limit", (0.99, 1.00, True), 8192),
+    ("nor when already overspent", (1.40, 1.00, True), 8192),
+    ("gives full room when switched off", (5.00, None, False), 65_536),
+]:
+    budget.status = lambda s=status: s
+    verify()
+    check(label, abs(sent[-1] - want) <= 1)
+
+
+def broken():
+    raise RuntimeError("database down")
+
+
+budget.status = broken
+verify()
+check("falls back to the old limit when it can't be read", sent[-1], 8192)
+budget.status = real_status
+verify()
+check("is read from the real settings", sent[-1], 65_536)
 
 print("the Claude backup:")
 asked = []

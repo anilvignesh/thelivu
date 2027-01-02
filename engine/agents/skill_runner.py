@@ -411,6 +411,27 @@ def _load_skill(skill_name):
 
 # Google's own default and its advice for Gemini 4 (docs/whats-new-gemini-4-neon, 2027-01-02).
 GEMINI_MAX_OUTPUT = 65_536
+GEMINI_MIN_OUTPUT = 8_192     # the limit every call had before 2027-01-02
+
+
+def _gemini_output_limit(model, max_tokens):
+    """Room for thinking and answer together, no more than today's budget has left.
+
+    The budget is only checked between work ticks, so a larger limit alone would let
+    one story overrun it by several dollars. The floor is the old limit: near the cap
+    a call can cost what it always could, and no more.
+    """
+    from shared import budget, costs
+    floor = max(max_tokens, GEMINI_MIN_OUTPUT)
+    try:
+        spent, cap, _ = budget.status()
+        if cap is None:
+            return max(floor, GEMINI_MAX_OUTPUT)
+        affordable = int((cap - spent) / costs.cost_usd(model, 0, 1))
+    except Exception as e:
+        log.warning("Budget check failed for a Gemini call (using the smaller limit): %s", e)
+        return floor
+    return max(floor, min(GEMINI_MAX_OUTPUT, affordable))
 
 
 class GeminiContentBlocked(Exception):
@@ -465,7 +486,7 @@ def _run_gemini(skill_name, input_text, system_prompt, max_tokens, run_id=None,
     if response.candidates:
         finish_reason = str(getattr(response.candidates[0], "finish_reason", "unknown"))
     # A cut-off reply can still carry text, and half a fact check must not pass for a
-    # whole one. Raising sends the story back to the queue.
+    # whole one. Raising halts the story for the owner.
     if "MAX_TOKENS" in finish_reason.upper():
         raise ValueError(
             f"Gemini response truncated for skill '{skill_name}' (finish_reason=MAX_TOKENS "
@@ -983,8 +1004,8 @@ def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
             # by default, so the callers' limits are far too small for it. Only tokens
             # actually used are billed. The Claude backup keeps the smaller limit: its
             # SDK refuses a request this large unless it streams.
-            gemini_max = max(max_tokens, GEMINI_MAX_OUTPUT)
-            backup_max = max(max_tokens, 8192)
+            gemini_max = _gemini_output_limit(gemini_model, max_tokens)
+            backup_max = max(max_tokens, GEMINI_MIN_OUTPUT)
             if gemini_out:
                 return _run_backup(skill_name, input_text, system_prompt, backup_max, run_id,
                                    gemini_out)
