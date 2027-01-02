@@ -23,3 +23,10 @@ the 64.5 kg yield is a claim from the article, not from the audit.
 `audio2.py` replaces `audio.py`: plucked strings, a low drone and drums, with an energy level per section taken from `build.mjs`. `credits.json` holds
 the photo credits. The photos (`a/sacks.jpg`, `a/harvest.jpg`, `a/rice.jpg`, from Wikimedia Commons: Adat_Ombathumuri_Paadam_Thrissur_Photo1706.jpg,
 Koythu-vayal.JPG, Boiled_Matta_Rice.jpg) and all voice recordings stay out of this public repository. `flat_v1.html` is the version before this one.
+
+## Version 4 sound (recorded instruments)
+
+`score.py` replaces `audio2.py`. It writes the score as MIDI per instrument, plays it with FluidSynth and the MuseScore General soundfont (recorded
+instruments, MIT; `apt install fluidsynth musescore-general-soundfont`, `pip install mido`), adds small paper, grain and air effects, cleans the voice,
+and sets the music a fixed distance under each spoken line. The picture is unchanged, so the new `mix.wav` is put onto the existing video with ffmpeg.
+Loudness uses plain gain and a peak limiter, so quiet moments stay quiet.
