@@ -30,6 +30,9 @@ NOT_SUPPORTED includes: a number, date, name or place the evidence does not give
 an allegation or denial told as established fact; a cause, motive or judgement the evidence does not state; a total or comparison the evidence does
 not state, unless it is plain arithmetic on quoted numbers and is labelled derived; anything stronger than the evidence.
 Number words equal digits ("four lakh" is 4,00,000) and "about" may round. A headline fragment is judged by what a viewer would take it to claim.
+The SOURCE line may also be quoted. A report by India's Comptroller and Auditor General (source "cag...") may be called "the audit" or "the national audit".
+In a timeline's on-screen data, the outer "from" and "to" are only the ends of the axis, and an event's "at" only places it on the axis and is never
+printed: a year alone in the evidence matches any month of that year. Refuse an "at" that contradicts the evidence, and judge every label in full.
 When torn, answer NOT_SUPPORTED. Reply with ONLY JSON: {"results": [{"n": 1, "verdict": "...", "quotes": ["..."], "why": ""}]}"""
 
 
@@ -118,7 +121,8 @@ def _ask_gemini(system, user):
     try:
         from google import genai
         from google.genai import types
-        r = genai.Client(api_key=GEMINI_API_KEY).models.generate_content(
+        client = genai.Client(api_key=GEMINI_API_KEY)            # keep the name: an unreferenced Client closes itself before the request goes out
+        r = client.models.generate_content(
             model=_model(), contents=user,
             config=types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json", max_output_tokens=16000))
     except Exception as e:                                       # noqa: BLE001
