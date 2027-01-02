@@ -148,6 +148,23 @@ def t_bold_look():
         check(f"a summary is not cut at {rest[:22]!r}", _summary(parse_article(f"# T\n\n{lead}{rest} Then more.")) == lead + rest)
 
 
+def t_wordmark():
+    print("\nthe name is spelled right without a text shaper, as on the live server:")
+    from PIL import ImageDraw, ImageFont, features
+    from publishing.sharecard import WORDMARK, draw_wordmark
+    if not features.check("raqm"):
+        print("  SKIP  this machine has no shaper to compare with")
+        return
+    ours, shaped = Image.new("L", (700, 200)), Image.new("L", (700, 200))
+    draw_wordmark(ImageDraw.Draw(ours), 20, 20, 120, 255)
+    d, f = ImageDraw.Draw(shaped), ImageFont.truetype(str(WORDMARK), 120, layout_engine=ImageFont.Layout.RAQM)
+    box = d.textbbox((0, 0), "തെളിവ്", font=f)
+    d.text((20 - box[0], 20 - box[1]), "തെളിവ്", font=f, fill=255)
+    from PIL import ImageChops
+    off = ImageStat.Stat(ImageChops.difference(ours, shaped)).sum[0] / ImageStat.Stat(shaped).sum[0]
+    check("matches the shaped name", off < .15, off)
+
+
 def _status(path):
     srv = start(Path(tempfile.mkdtemp()), 0)
     try:
@@ -215,6 +232,7 @@ if __name__ == "__main__":
     t_sources()
     t_pages()
     t_bold_look()
+    t_wordmark()
     t_cover_route()
     t_cover()
     print(f"\n{len(_fails)} failed" if _fails else "\nall passed")
