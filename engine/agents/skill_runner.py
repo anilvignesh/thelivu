@@ -409,6 +409,10 @@ def _load_skill(skill_name):
 
 # ── Provider runners ──────────────────────────────────────────────────────────
 
+# Google's own default and its advice for Gemini 4 (docs/whats-new-gemini-4-neon, 2027-01-02).
+GEMINI_MAX_OUTPUT = 65_536
+
+
 class GeminiContentBlocked(Exception):
     """Gemini returned no text because its safety/recitation filter blocked the
     response (not a quota outage, not truncation). These are permanent for the
@@ -449,28 +453,32 @@ def _run_gemini(skill_name, input_text, system_prompt, max_tokens, run_id=None,
         u = response.usage_metadata
         record_usage(skill=skill_name, model=model,
                      input_tokens=getattr(u, "prompt_token_count", 0) or 0,
-                     output_tokens=getattr(u, "candidates_token_count", 0) or 0,
+                     # Thinking is billed as output but counted in its own field.
+                     output_tokens=(getattr(u, "candidates_token_count", 0) or 0)
+                                   + (getattr(u, "thoughts_token_count", 0) or 0),
                      run_id=run_id)
     except Exception:
         pass
 
     text = response.text
+    finish_reason = "unknown"
+    if response.candidates:
+        finish_reason = str(getattr(response.candidates[0], "finish_reason", "unknown"))
+    # A cut-off reply can still carry text, and half a fact check must not pass for a
+    # whole one. Raising sends the story back to the queue.
+    if "MAX_TOKENS" in finish_reason.upper():
+        raise ValueError(
+            f"Gemini response truncated for skill '{skill_name}' (finish_reason=MAX_TOKENS "
+            f"at max_tokens={max_tokens}, {'partial' if text else 'no'} text). Thinking "
+            f"counts toward that limit."
+        )
     if text is None:
-        finish_reason = "unknown"
-        if response.candidates:
-            finish_reason = str(getattr(response.candidates[0], "finish_reason", "unknown"))
         # A prompt-level block (no candidates at all) shows up in prompt_feedback.
         block_reason = ""
         try:
             block_reason = str(getattr(response.prompt_feedback, "block_reason", "") or "")
         except Exception:
             pass
-        if "MAX_TOKENS" in finish_reason.upper():
-            raise ValueError(
-                f"Gemini response truncated for skill '{skill_name}' (finish_reason=MAX_TOKENS "
-                f"at max_tokens={max_tokens}). The response was cut off before producing usable "
-                f"output — the topic may be too complex or the output budget too tight."
-            )
         # Any other empty is a content filter (SAFETY / RECITATION / PROHIBITED_CONTENT /
         # BLOCKLIST / prompt block / unknown). Retrying Gemini won't help — the story is
         # blocked, not the service down. Signal a content block so run_skill can fall back
@@ -971,12 +979,14 @@ def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
 
     try:
         if preferred == "gemini":
-            # Gemini 2.5 models use thinking tokens from the same output budget, leaving
-            # less room for the actual response at the default 4096. Boost to 8192 minimum
-            # so research skills never silently truncate (which causes text=None crashes).
-            gemini_max = max(max_tokens, 8192)
+            # The limit covers thinking and answer together, and Gemini 4 thinks at "high"
+            # by default, so the callers' limits are far too small for it. Only tokens
+            # actually used are billed. The Claude backup keeps the smaller limit: its
+            # SDK refuses a request this large unless it streams.
+            gemini_max = max(max_tokens, GEMINI_MAX_OUTPUT)
+            backup_max = max(max_tokens, 8192)
             if gemini_out:
-                return _run_backup(skill_name, input_text, system_prompt, gemini_max, run_id,
+                return _run_backup(skill_name, input_text, system_prompt, backup_max, run_id,
                                    gemini_out)
             try:
                 return _run_gemini(skill_name, input_text, system_prompt, gemini_max, run_id,
@@ -1019,7 +1029,7 @@ def run_skill(skill_name, input_text, extra_tools=None, max_tokens=12000,
                 if GEMINI_BACKUP and _gemini_hard_failure(e):
                     log.warning("Gemini is out for %s (%s) — using the Claude backup.", skill_name, e)
                     quota.mark_gemini_out(_classify_error("gemini", e)[1])
-                    out = _run_backup(skill_name, input_text, system_prompt, gemini_max, run_id, e)
+                    out = _run_backup(skill_name, input_text, system_prompt, backup_max, run_id, e)
                     _send_quota_alert("gemini", skill_name, e, backup=True)
                     return out
                 # A timeout or server error passes on its own — pause so the lead
