@@ -73,12 +73,12 @@ def split_article(draft, limit=None):
 
 def load(run_id, limit=None):
     conn = _db(); cur = conn.cursor()
-    cur.execute("select draft_text, verification_report, slug from pipeline_runs where id = %s", (run_id,))
+    cur.execute("select draft_text, verification_report, slug, throughline from pipeline_runs where id = %s", (run_id,))
     row = cur.fetchone(); conn.close()
     if not row:
         raise ValueError(f"no run {run_id}")
     headline, passages = split_article(row[0], limit)
-    return dict(headline=headline, passages=passages, report=row[1] or "", slug=row[2])
+    return dict(headline=headline or (row[3] or "").strip()[:160], passages=passages, report=row[1] or "", slug=row[2])
 
 
 def rows_for(run_id, limit=None):
@@ -96,8 +96,10 @@ def candidates(limit=5):
           and not exists (select 1 from reels x where x.run_id = r.id)
         order by r.id desc""")
     ids = [r[0] for r in cur.fetchall()]
-    cur.execute("select key, value from kv_store where key like 'animate_run_%%'")
-    done = {k for k, v in cur.fetchall() if not str(v).startswith("rejected") or _tries(v) >= auto.MAX_TRIES}
+    cur.execute("select key, value from kv_store where key like 'animate_run_%%' or key like 'worth_run_%%'")
+    kept = dict(cur.fetchall())
+    done = {k for k, v in kept.items() if k.startswith("animate_") and (not str(v).startswith("rejected") or _tries(v) >= auto.MAX_TRIES)}
+    done |= {k.replace("worth_", "animate_", 1) for k, v in kept.items() if k.startswith("worth_") and worth.standing(v) is False}
     conn.close()
     return [i for i in ids if f"animate_run_{i}" not in done][:limit]     # includes runs the old reel worker parked: it gave up on them
 
@@ -198,12 +200,13 @@ def run(dry=False, max_stories=1):
         try:
             a = load(run_id)
             ok, why = worth.verdict(f"worth_run_{run_id}", a["headline"], a["passages"])
-            if not ok:                                        # a decision, not a fault: never picked again, and no model money spent on a script
-                _kv(f"animate_run_{run_id}", f"not news: {why[:200]}")
-                continue
+            if not ok:                                        # a decision, not a fault: candidates() leaves it out while the verdict stands
+                log.info("no reel: %s", why); continue
             story = attempt(run_id)
         except worth.Unavailable as e:
             log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
+            if not dry and not made:
+                _kv(f"animate_article_tries_{today}", str(tries))           # an outage does not use up one of today's passes
             break
         except auto.ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
             log.error("stopping this pass, the writing model is unavailable: %s", e)

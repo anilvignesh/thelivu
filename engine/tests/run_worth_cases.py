@@ -42,21 +42,32 @@ def outcome():
         return worth.judge("t", EV)[0]
     except worth.Unavailable:
         return "unavailable"
+    except worth.BadAnswer:
+        return "bad answer"
 
 
 def judge_cases():
     print("the test")
-    answers(HARM, NOW); check("harm, current, not covered: yes", outcome(), True)
-    calls = answers({"answer": "no", "why": "late paperwork"}, NOW); check("no harm to people: no", outcome(), False)
+    answers(HARM, NOW); check("harm, current, not covered: yes", outcome(), "yes")
+    calls = answers({"answer": "no", "why": "late paperwork"}, NOW); check("no harm to people: no", outcome(), "no")
     check("and the search is not paid for", calls, ["harm"])
-    answers({**HARM, "quote": "hundreds of people died"}, NOW); check("harm the evidence does not state: no", outcome(), False)
-    answers({**HARM, "quote": ""}, NOW); check("harm with no quote: no", outcome(), False)
-    answers(HARM, {**NOW, "current": "no"}); check("already fixed: no", outcome(), False)
-    answers(HARM, {**NOW, "current": "unclear"}); check("not known to matter now: no", outcome(), False)
-    answers(HARM, {**NOW, "covered": "yes"}); check("main media has told it: no", outcome(), False)
-    answers(HARM, {**NOW, "covered": "unclear"}); check("no cover found for certain: yes", outcome(), True)
-    answers(HARM, {"why": "?"}); check("an answer that skips a question is no answer", outcome(), "unavailable")
-    answers({"answer": "maybe"}); check("an unclear answer on harm is no answer", outcome(), "unavailable")
+    answers({**HARM, "quote": "hundreds of people died"}, NOW); check("harm the evidence does not state is not a yes", outcome(), "bad answer")
+    answers({**HARM, "quote": ""}, NOW); check("harm with no quote is not a yes", outcome(), "bad answer")
+    answers({**HARM, "quote": "74 drinking water samples were found contaminated ... treated for jaundice"}, NOW); check("a quote may skip words", outcome(), "yes")
+    answers({**HARM, "quote": "74 drinking water samples were found contaminated ... hundreds died"}, NOW); check("but every part must be there", outcome(), "bad answer")
+    answers(HARM, {**NOW, "current": "no"}); check("already fixed: not now", outcome(), "later")
+    answers(HARM, {**NOW, "current": "unclear"}); check("not known to matter now: not now", outcome(), "later")
+    told = {**NOW, "covered": "yes", "outlets": ["https://www.thehindu.com/news", "ndtv.com"]}
+    answers(HARM, {**told, "sites": {"thehindu.com", "ndtv.com", "x.org"}}); check("main media has told it: not now", outcome(), "later")
+    answers(HARM, {**told, "sites": {"theprint.in", "ndtv.com"}}); check("outlets the search never returned do not count", outcome(), "yes")
+    answers(HARM, {**told, "sites": set()}); check("nor does cover with no search result behind it", outcome(), "yes")
+    web = lambda d, t: types.SimpleNamespace(web=types.SimpleNamespace(domain=d, title=t))
+    reply = types.SimpleNamespace(candidates=[types.SimpleNamespace(grounding_metadata=types.SimpleNamespace(grounding_chunks=[web(None, "thehindu.com"), web("www.ndtv.com", "A long headline")]))])
+    check("sites are read from the search results", worth._sites(reply), {"thehindu.com", "ndtv.com"})
+    check("an answer without search results has none", worth._sites(types.SimpleNamespace(candidates=[])), set())
+    answers(HARM, {**NOW, "covered": "unclear"}); check("no cover found for certain: yes", outcome(), "yes")
+    answers(HARM, {"why": "?"}); check("an answer that skips a question is no answer", outcome(), "bad answer")
+    answers({"answer": "maybe"}); check("an unclear answer on harm is no answer", outcome(), "bad answer")
     answers(HARM, worth.Unavailable("quota")); check("a search outage is not a yes", outcome(), "unavailable")
 
 
@@ -65,6 +76,10 @@ def memory_cases():
     calls = answers(HARM, NOW)
     check("first time asks", worth.verdict("k1", "t", EV)[0], True)
     check("second time does not", (worth.verdict("k1", "t", EV)[0], len(calls)), (True, 2))
+    answers(HARM, {**NOW, "current": "no"}); worth.verdict("k3", "t", EV)
+    check("a 'not now' is kept with a date", KV["k3"].startswith("later 20"), True)
+    check("and stands until then", worth.standing(KV["k3"]), False)
+    check("after which the story is judged again", worth.standing("later 2020-01-01: x"), None)
     answers(worth.Unavailable("quota"))
     try:
         worth.verdict("k2", "t", EV)
@@ -85,12 +100,38 @@ def lane_cases():
         mod.attempt = lambda *a, **k: written.append(a[0]) or (_ for _ in ()).throw(RuntimeError("stop here"))
         KV.clear(); answers({"answer": "no", "why": "late paperwork"}); mod.run()
         check(f"{prefix}: nothing worth telling, nothing written", written, [])
-        kept = [v for k, v in KV.items() if k.startswith(prefix)]
-        check(f"{prefix}: turned down for good, not counted as a failed try", kept, ["not news: late paperwork"] * 2)
+        check(f"{prefix}: turned down, not counted as a failed try", [k for k in KV if k.startswith(prefix)], [])
+        check(f"{prefix}: the reason is kept", [v for k, v in KV.items() if k.startswith("worth_")], ["no: late paperwork"] * 2)
         KV.clear(); answers(worth.Unavailable("quota")); mod.run()
         check(f"{prefix}: an outage writes nothing and drops nothing", (written, [k for k in KV if k.startswith(prefix)]), ([], []))
+        check(f"{prefix}: nor uses up the day", [v for k, v in KV.items() if "_tries_" in k], ["0"])
+        KV.clear(); answers(worth.BadAnswer("?")); mod.run()
+        check(f"{prefix}: a bad answer counts one try and lets the next story have its turn",
+              [str(v)[:10] for k, v in sorted(KV.items()) if k.startswith(prefix)], ["rejected:1"] * 2)
         KV.clear(); answers(HARM, NOW); mod.run()
         check(f"{prefix}: a story that matters is written", len(written), 2)
+
+
+def queue_cases():
+    """candidates() itself, against a stand-in database: which stories are still in the queue."""
+    print("the queue")
+    kv = {"animate_doc_a": "authored: x", "animate_doc_b": "rejected:3: x", "animate_doc_c": "rejected:1: x", "worth_doc_d": "no: x",
+          "worth_doc_e": "later 2999-01-01: x", "worth_doc_f": "later 2020-01-01: x", "worth_doc_g": "yes: x"}
+
+    class Cur:
+        def execute(self, sql, args=None):
+            self.rows = [(k.replace("_doc_", self.kind), v) for k, v in kv.items()] if "kv_store" in sql else self.stories
+        def fetchall(self):
+            return self.rows
+    for mod, kind, stories, real in ((auto, "_doc_", [(s, "Report", "cag-goa", 9, 9, 10) for s in "abcdefgh"], REAL[0]),
+                                     (articles, "_run_", [(s,) for s in "abcdefgh"], REAL[1])):
+        cur = Cur(); cur.kind, cur.stories = kind, stories
+        mod._db = lambda cur=cur: types.SimpleNamespace(cursor=lambda: cur, close=lambda: None)
+        got = [x[2] if kind == "_doc_" else x for x in real(limit=9)]
+        check(f"{kind}: made, failed out, turned down and not-now stories are out", sorted(got), ["c", "f", "g", "h"])
+
+
+REAL = (auto.candidates, articles.candidates)
 
 
 def posting_cases():
@@ -104,20 +145,36 @@ def posting_cases():
     sweep._last_posted_lane = lambda: None; sweep._autopublish_eligible = bool; sweep.social_blocked = lambda run: None
     shared.db.get_run = lambda i: runs[i]
 
-    def slot(reels, carousels=()):
-        KV.clear(); posted.clear()
+    def slot(reels, carousels=(), kept=None):
+        KV.clear(); KV.update(kept or {}); posted.clear()
         shared.db.get_ready_reels = lambda: [{"id": 10 + i, "run_id": i} for i in reels]
         shared.db.get_pending_carousels = lambda: [{"id": 20 + i, "run_id": i} for i in carousels]
         sweep._autopost_ready_slot()
         return list(posted)
     answers({"answer": "no", "why": "x"})
     check("an older reel that is not worth it stays", slot([1]), [])
-    check("an audit reel was judged before it was written", slot([3]), [13])
+    check("an audit reel from before stories were judged stays", slot([3]), [])
+    check("one judged before it was written goes out", slot([3], kept={"worth_run_3": "yes: x"}), [13])
+    check("and the slot is done", KV.get(sweep.LAST_POST_SLOT_KEY), "slot")
     answers(HARM, NOW)
     check("a story that matters goes out", slot([1, 2]), [11])
     check("a carousel never fills an empty slot", slot([], [1, 2]), [])
     answers(worth.Unavailable("quota"))
     check("nothing goes out while nobody can judge", slot([1]), [])
+    check("and the slot stays open for the next tick", KV.get(sweep.LAST_POST_SLOT_KEY), None)
+    runs.update({i: dict(runs[1], id=i) for i in range(30, 36)}); calls = answers({"answer": "no", "why": "x"})
+    slot(range(30, 36)); check("one tick judges at most two stories", len(calls), 2)
+    worth._ask = lambda s, u, search=False, n=[]: n.append(1) or (_ for _ in ()).throw(worth.BadAnswer("?")) if not n else (NOW if search else HARM)
+    check("a bad answer does not block the story behind it", slot([1, 2]), [12])
+
+
+def old_loop_case():
+    print("the older reel loop")
+    from publishing import reel_worker
+    art = "# Headline\n\n" + EV[0]
+    shared.db.get_run = lambda i: {"id": i, "source": "x", "draft_text": art}
+    KV.clear(); KV.update({"worth_run_1": "no: x", "worth_run_2": "yes: x"}); answers(worth.Unavailable("quota"))
+    check("builds only what needs telling", reel_worker._worth_telling([1, 2, 3]), [2])
 
 
 KV = {}
@@ -126,7 +183,7 @@ KV = {}
 def main():
     shared.db.kv_get = lambda k, *a: KV.get(k)
     shared.db.kv_set = lambda k, v: KV.__setitem__(k, v)
-    judge_cases(); memory_cases(); lane_cases(); posting_cases()
+    judge_cases(); memory_cases(); queue_cases(); lane_cases(); posting_cases(); old_loop_case()
     print("\n" + "=" * 72)
     print(f"{len(_fails)} FAILURE(S): {_fails}" if _fails else "all worth cases pass")
     return 1 if _fails else 0

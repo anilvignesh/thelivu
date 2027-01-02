@@ -81,8 +81,10 @@ def candidates(limit=5):
         where f.cause = 'state' and f.excerpt is not null and f.excerpt <> ''
         group by d.sha256, d.title, f.source_key""", (AMOUNT_CAP_CR,))
     rows = cur.fetchall()
-    cur.execute("select key, value from kv_store where key like 'animate_doc_%%'")
-    done = {k for k, v in cur.fetchall() if not str(v).startswith("rejected") or _tries(v) >= MAX_TRIES}
+    cur.execute("select key, value from kv_store where key like 'animate_doc_%%' or key like 'worth_doc_%%'")
+    kept = dict(cur.fetchall())
+    done = {k for k, v in kept.items() if k.startswith("animate_") and (not str(v).startswith("rejected") or _tries(v) >= MAX_TRIES)}
+    done |= {k.replace("worth_", "animate_", 1) for k, v in kept.items() if k.startswith("worth_") and worth.standing(v) is False}
     conn.close()
     out = []
     for sha, title, src, n, na, amt in rows:
@@ -412,12 +414,13 @@ def run(dry=False, max_stories=1):
         log.info("candidate %s (%s) score %.2f", title[:60], src, score)
         try:
             ok, why = worth.verdict(f"worth_doc_{sha}", f"{title} ({src})", [r["excerpt"] for r in findings_for(sha)], published(sha))
-            if not ok:                                        # a decision, not a fault: never picked again, and no model money spent on a script
-                _kv(f"animate_doc_{sha}", f"not news: {why[:200]}")
-                continue
+            if not ok:                                        # a decision, not a fault: candidates() leaves it out while the verdict stands
+                log.info("no reel: %s", why); continue
             story = attempt(sha, title, src)
         except worth.Unavailable as e:
             log.error("stopping this pass, nobody could judge whether the story matters: %s", e)
+            if not dry and not made:
+                _kv(f"animate_auto_tries_{today}", str(tries))           # an outage does not use up one of today's passes
             break
         except ModelDown as e:                                # no credit, rate limit, outage: not this story's fault, and the next would fail the same way
             log.error("stopping this pass, the writing model is unavailable: %s", e)

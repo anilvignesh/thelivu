@@ -127,6 +127,8 @@ def t_a_parked_run_is_not_picked_up_again():
     reel_worker._find_candidates = lambda: [{"id": 106, "slug": "s"},
                                             {"id": 107, "slug": "t"}]
     picked = []
+    real_worth = reel_worker._worth_telling
+    reel_worker._worth_telling = lambda ids: ids            # engine/tests/run_worth_cases.py covers that choice
     real_build = reel_worker._build_one
     reel_worker._build_one = lambda rid, slug: picked.append(rid)
     real_remake = reel_worker._find_remake_candidates
@@ -142,6 +144,7 @@ def t_a_parked_run_is_not_picked_up_again():
         reel_worker.run_once()
     finally:
         reel_worker._find_candidates = real
+        reel_worker._worth_telling = real_worth
         reel_worker._build_one = real_build
         reel_worker._find_remake_candidates = real_remake
         if real_lf:

@@ -174,6 +174,9 @@ def process(story_path):
     mp4, review = render(story_path)
     mp4 = fit(mp4)
     run_id = story.get("run_id") or _make_run(story)
+    if story.get("worth") and not story.get("run_id"):       # an article's verdict is already stored under its own run
+        from shared.db import kv_set
+        kv_set(f"worth_run_{run_id}", f"yes: {story['worth'][:400]}")
     reasons = needs_review(story, review)
     auto = not reasons
     reel_id = save_reel(run_id, mp4.read_bytes(), cap, kind="animate", presentation_style="animate")
@@ -193,11 +196,13 @@ def needs_review(story, review):
     from shared.db import kv_get, _conn
     from publishing.animate import factcheck
     out = []
+    if not story.get("worth"):
+        out.append("nobody has judged whether this story needs telling")
     unchecked = factcheck.hold_reason(story)
     if unchecked:
         out.append(unchecked)
     if kv_get("animate_autopost_off"):
-        out.append("auto-post is switched off (kv animate_autopost_off)")
+        out.append("every reel waits for your tap")
     if story.get("run_id"):
         c = _conn(); cur = c.cursor()
         cur.execute("SELECT legal_flag FROM pipeline_runs WHERE id = %s", (story["run_id"],))

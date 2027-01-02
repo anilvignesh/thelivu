@@ -6,17 +6,23 @@ is nothing. Two questions, and a story needs yes to both:
      looks the quote up. Rupees misspent with nobody affected is not enough.
   2. Search: it still matters now, and the main media has not already told it.
 
-The search question is asked only when the first is a yes, because it costs more. A verdict is kept in kv_store (worth_doc_<sha> or
-worth_run_<id>, "yes: why" or "no: why"); clear the key to have a story judged again. When the model cannot answer, Unavailable is raised:
-nothing is made, nothing is posted, and nothing is recorded against the story.
+The search question is asked only when the first is a yes, because it costs more. "The media has told it" counts only with at least two
+outlets that the search itself returned; the model's word is not enough. A verdict is kept in kv_store (worth_doc_<sha> or worth_run_<id>):
+"yes: why", "no: why" (no harm shown, for good) or "later <date>: why" (not now: judged again from that date). Clear the key to have a
+story judged again. When the model cannot be reached, Unavailable is raised:
+nothing is made, nothing is posted, and nothing is recorded against the story. When it answers but the answer cannot be used, BadAnswer is
+raised: that story counts a failed try, and the next one gets its turn.
 """
 import json
 import logging
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
 
 log = logging.getLogger("worth")
+TIMEOUT_MS = 60_000
+RECHECK_DAYS = 30
+NEW_PER_CALL = 2        # stories first_worth may judge afresh in one tick of the engine; the rest wait for the next tick
 
 _HARM = """You are the editor of Thelivu, a small Indian news desk that publishes only what people need to know. You get one story: its EVIDENCE.
 Decide from the evidence alone whether it shows serious, concrete harm to ordinary people: deaths, illness, unsafe water, food, buildings or
@@ -29,13 +35,19 @@ Most stories are a no. Reply with ONLY JSON:
 _NOW = """You are the editor of Thelivu, a small Indian news desk that reports what the main media leaves out. Use Google Search. You get one story.
 Find out two things:
   "current": is it still a live problem or newly revealed? "no" if it has been fixed, or is too old to matter to anyone today.
-  "covered": have big national outlets already told people this same finding prominently? One short item, or a local report, is not prominent cover.
+  "covered": have big national outlets already told people this same finding prominently? One short item, a local report, or an older story on
+     the same subject is not prominent cover of this finding.
+  "outlets": when covered is "yes", the website of each national outlet whose report of this finding your search returned, such as "thehindu.com"
 When the search does not settle one of them, say "unclear". Reply with ONLY JSON:
-{"current": "yes" | "no" | "unclear", "covered": "yes" | "no" | "unclear", "why": "one plain sentence naming what you found"}"""
+{"current": "yes" | "no" | "unclear", "covered": "yes" | "no" | "unclear", "outlets": ["..."], "why": "one plain sentence naming what you found"}"""
 
 
 class Unavailable(RuntimeError):
-    """The question could not be asked, or its answer could not be used. Never a yes, and never a no."""
+    """The question could not be asked. Never a yes, and never a no."""
+
+
+class BadAnswer(RuntimeError):
+    """The model answered this story with something that cannot be used. Never a yes, and never a no."""
 
 
 def _ask(system, user, search=False):
@@ -47,7 +59,8 @@ def _ask(system, user, search=False):
         from google import genai
         from google.genai import types
         extra = {"tools": [types.Tool(google_search=types.GoogleSearch())]} if search else {"response_mime_type": "application/json"}
-        client = genai.Client(api_key=GEMINI_API_KEY)            # keep the name: an unreferenced Client closes itself before the request goes out
+        # the publish sweep waits for this, so it must end; keep the name, as an unreferenced Client closes itself before the request goes out
+        client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=TIMEOUT_MS))
         r = client.models.generate_content(model=model, contents=user,
                                            config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=8000, **extra))
         text = r.text or ""
@@ -62,9 +75,26 @@ def _ask(system, user, search=False):
         log.warning("could not record usage: %s", e)
     try:
         reply = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
-        return {k: str(v).strip() for k, v in reply.items()}
+        reply = {k: v if k == "outlets" else str(v).strip() if k in ("quote", "why") else str(v).strip().lower() for k, v in reply.items()}
+        reply["sites"] = _sites(r)
+        return reply
     except (AttributeError, ValueError) as e:
-        raise Unavailable(f"the reply was not JSON ({text[:80]!r})") from e
+        raise BadAnswer(f"the reply was not JSON ({text[:80]!r})") from e
+
+
+def _sites(response):
+    """The websites Google Search really returned for this answer, e.g. {"thehindu.com"}."""
+    try:
+        chunks = response.candidates[0].grounding_metadata.grounding_chunks or []
+        return {re.sub(r"^www\.", "", s.lower()) for c in chunks if c.web for s in (c.web.domain, c.web.title) if s and re.fullmatch(r"[\w.-]+\.\w+", s)}
+    except (AttributeError, IndexError, TypeError):
+        return set()
+
+
+def _returned(outlets, sites):
+    """Which of the outlets the model named are among the sites the search returned."""
+    named = {re.sub(r"^(https?://)?(www\.)?", "", str(o).strip().lower()).split("/")[0] for o in outlets if str(o).strip()} if isinstance(outlets, list) else set()
+    return sorted(n for n in named if any(n == s or s.endswith("." + n) for s in sites))
 
 
 def _norm(s):
@@ -72,54 +102,75 @@ def _norm(s):
 
 
 def judge(title, evidence, when=""):
-    """(True or False, why). Raises Unavailable."""
+    """("yes", "no" or "later", why). Raises Unavailable or BadAnswer."""
     story = f"TODAY: {date.today():%d %B %Y}\nSTORY: {title}\n" + (f"DATED: {when}\n" if when else "") + "EVIDENCE:\n" + "\n".join(f"- {e}" for e in evidence)
     harm = _ask(_HARM, story)
     if harm.get("answer") not in ("yes", "no"):
-        raise Unavailable(f"no clear answer on harm: {harm}")
+        raise BadAnswer(f"no clear answer on harm: {harm}")
     if harm["answer"] == "no":
-        return False, harm.get("why") or "no serious harm to people shown"
-    quote = _norm(harm.get("quote"))
-    if len(quote) < 12 or not any(quote in _norm(e) for e in evidence):
-        return False, "the harm could not be found in the story's own evidence"
+        return "no", harm.get("why") or "no serious harm to people shown"
+    parts = [_norm(p) for p in re.split(r"\.{3}|…|\[[^\]]*\]", harm.get("quote") or "") if _norm(p)]     # a quote may run over two passages, or skip words
+    said = _norm(" ".join(evidence))
+    if len(" ".join(parts)) < 12 or not all(p in said for p in parts):
+        raise BadAnswer(f"the quoted harm is not in the evidence: {harm.get('quote', '')[:100]!r}")
     now = _ask(_NOW, story, search=True)
     if {now.get("current"), now.get("covered")} - {"yes", "no", "unclear"}:
-        raise Unavailable(f"no clear answer on timing and coverage: {now}")
+        raise BadAnswer(f"no clear answer on timing and coverage: {now}")
     if now["current"] != "yes":
-        return False, f"not shown to matter now: {now.get('why', '')}"
+        return "later", f"not shown to matter now: {now.get('why', '')}"
     if now["covered"] == "yes":
-        return False, f"already widely reported: {now.get('why', '')}"
-    return True, f"{harm.get('why', '')} {now.get('why', '')}".strip()
+        told = _returned(now.get("outlets"), now.get("sites") or ())
+        if len(told) >= 2:
+            return "later", f"already told by {', '.join(told)}: {now.get('why', '')}"
+        log.info("%s: said to be widely reported, but the search returned %s of the outlets named, so it counts as untold", title[:60], len(told))
+    return "yes", f"{harm.get('why', '')} {now.get('why', '')}".strip()
+
+
+def standing(kept):
+    """What a kept verdict says today: True, False, or None when the story has to be judged (again)."""
+    kept = str(kept or "")
+    m = re.match(r"later (\d{4}-\d\d-\d\d):", kept)
+    if m:
+        return False if date.today().isoformat() < m.group(1) else None
+    return True if kept.startswith("yes:") else False if kept.startswith("no:") else None
 
 
 def verdict(key, title, evidence, when=""):
-    """judge(), asked once per story and remembered."""
+    """(True or False, why): judge(), asked once per story and remembered."""
     from shared.db import kv_get, kv_set
     kept = str(kv_get(key) or "")
-    if kept.startswith(("yes:", "no:")):
-        return kept.startswith("yes:"), kept.split(":", 1)[1].strip()
-    ok, why = judge(title, evidence, when)
-    kv_set(key, f"{'yes' if ok else 'no'}: {why[:400]}")
+    if standing(kept) is not None:
+        return standing(kept), kept.split(":", 1)[1].strip()
+    answer, why = judge(title, evidence, when)
+    ok = answer == "yes"
+    kv_set(key, f"{f'later {date.today() + timedelta(days=RECHECK_DAYS)}' if answer == 'later' else answer}: {why[:400]}")
     log.info("%s %s: %s", "worth reporting" if ok else "not worth a post", title[:70], why)
     return ok, why
 
 
 def run_verdict(run):
-    """The verdict on a published story, from its own article."""
+    """The verdict on a published story, from its own article. An audit reel has no article: its verdict is stored by the worker that made it."""
+    from shared.db import kv_get
+    key = f"worth_run_{run['id']}"
+    if run.get("source") == "animate" and not kv_get(key):
+        return False, "made before stories were judged"
     from publishing.animate.articles import split_article
     headline, passages = split_article(run.get("draft_text") or "")
-    return verdict(f"worth_run_{run['id']}", headline or run.get("throughline") or "", passages, str(run.get("created_at") or "")[:10])
+    return verdict(key, headline or run.get("throughline") or "", passages, str(run.get("created_at") or "")[:10])
 
 
 def first_worth(pairs):
-    """The first (run, item) whose story needs telling, or None. A reel from an audit report was judged before it was written."""
+    """The first (run, item) whose story needs telling, or None. Raises Unavailable when that cannot be settled now: ask again next tick."""
+    from shared.db import kv_get
+    fresh = 0
     for run, item in pairs:
-        if run.get("source") == "animate":
-            return run, item
+        if run.get("source") != "animate" and standing(kv_get(f"worth_run_{run['id']}")) is None:
+            if fresh == NEW_PER_CALL:
+                raise Unavailable("more stories to judge than one tick allows")
+            fresh += 1
         try:
             if run_verdict(run)[0]:
                 return run, item
-        except Unavailable as e:
-            log.warning("run #%s could not be judged, so it waits: %s", run["id"], e)
-            return None
+        except BadAnswer as e:
+            log.warning("run #%s skipped: %s", run["id"], e)
     return None

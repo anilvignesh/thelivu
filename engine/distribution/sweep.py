@@ -82,7 +82,7 @@ import re
 from datetime import datetime, timezone
 
 from engine.distribution.gate import social_blocked
-from engine.distribution.worth import first_worth
+from engine.distribution.worth import Unavailable, first_worth
 from shared import content_safety
 
 log = logging.getLogger("autopublish")
@@ -410,7 +410,11 @@ def _autopost_ready_slot():
         reel_candidates = prefer_other_lane(reel_candidates, _last_posted_lane())
     except Exception as e:                      # noqa: BLE001  - ordering is a preference, never a reason to skip a slot
         log.warning("lane alternation skipped: %s", e)
-    best = first_worth(reel_candidates)         # having something ready is not a reason to post it
+    try:
+        best = first_worth(reel_candidates)     # having something ready is not a reason to post it
+    except Unavailable as e:
+        log.warning("Slot %s: cannot judge yet which reel is worth posting: %s", slot, e)
+        return                                  # don't stamp the slot: the next tick in this window asks again
     if best:
         run, reel = best
         try:
