@@ -1,0 +1,130 @@
+<!doctype html><html lang="en" data-fps="30"><head><meta charset="utf-8"><title>Paddy audit</title>
+<script src="gsap.min.js"></script>
+<style>
+@font-face{font-family:Archivo;src:url(a/Archivo.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:NS;src:url(a/NotoSerif-Bold.ttf);font-weight:700}
+*{box-sizing:border-box}body{margin:0;background:#b9a987}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#b9a987;font-family:Archivo,sans-serif;color:#1b1712}
+#world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+#desk{position:absolute;left:-4200px;top:-4200px;width:8400px;height:8600px;background-color:#b9a987;background-image:repeating-linear-gradient(0deg,#1b171212 0 2px,transparent 2px 120px),repeating-linear-gradient(90deg,#1b171212 0 2px,transparent 2px 120px),repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 12px)}
+.cell{position:absolute;width:0;height:0}.cell>*{position:absolute}
+.pap{left:-575px;top:-790px;width:1150px;height:1640px}
+.i{transform-origin:50% 50%}.i img,.pap img{width:100%;display:block}.pap img{height:100%}
+.sh{filter:drop-shadow(10px 14px 7px #0006)}
+.tag{background:#fbf6e8;padding:14px 26px 12px;font-weight:800;font-size:46px;line-height:1.08;box-shadow:8px 10px 0 #0004;white-space:nowrap}
+.red{background:#d8402f;color:#fff}.ink{background:#1b1712;color:#fbf6e8}.gold{background:#f0b93f}
+.big{font-weight:900;letter-spacing:-.045em;line-height:.9;white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.sk{position:absolute;width:126px}.sk img{width:100%;display:block}.gh{position:absolute;width:84px;height:58px;border:4px dashed #f0b93f99;border-radius:16px}
+#cap{position:absolute;left:60px;right:60px;top:1405px;text-align:center;font-weight:800;font-size:60px;line-height:1.32}
+#cap span{background:#1b1712;color:#fbf6e8;padding:5px 12px 7px;display:inline-block;margin:0}
+#cap span.on{color:#ffcf4d}
+#top{position:absolute;left:0;right:0;top:0;height:142px;background:#1b1712}
+#brand{position:absolute;left:60px;top:82px;color:#fbf6e8;font-weight:900;font-size:38px;letter-spacing:.16em}
+#src{position:absolute;right:60px;top:90px;color:#fbf6e8;font-weight:600;font-size:28px}
+#end{position:absolute;inset:0;background:#17140d;color:#efe4c8;text-align:center;visibility:hidden}
+svg{overflow:visible}
+</style></head><body>
+<div id="root" data-composition-id="root" data-width="1080" data-height="1920" data-start="0" data-duration="__DUR__">
+<audio id="snd" src="mix.wav" data-start="0" data-duration="__DUR__" data-track-index="9" data-volume="1"></audio>
+<div id="world"><div id="desk"></div><svg id="str" style="position:absolute;left:0;top:0" width="1" height="1"></svg></div>
+<div id="top"></div><div id="brand">THELIVU</div><div id="src">Illustration · figures from CAG Report 5 of 2026</div>
+<div id="cap"></div>
+<div id="end"><img src="a/logo-hires.png" style="width:330px;margin-top:560px"><div class="big" style="font-size:118px;margin-top:30px">Thelivu</div><div style="font:700 46px NS;margin:44px 110px 0;line-height:1.4">The computer said it was there.</div><div style="font-size:36px;font-weight:600;color:#d2aa6d;margin:60px 110px 0;line-height:1.5">Source: Comptroller and Auditor General of India, Report No. 5 of 2026<br>Full story and sources: link in bio</div></div>
+</div>
+<script>
+const V=__V__,DUR=__DUR__,$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const CUES=[];const cue=(t,k,v=1)=>CUES.push([+t.toFixed(3),k,v]);
+const wd=(l,re,n=0)=>{const m=V[l].w.filter(x=>re.test(x.w));return(m[n]||V[l].w[0]).t0};
+const world=$('#world');
+const cells={};function cell(k,x,y,p,rot=0){const d=document.createElement('div');d.className='cell';d.style.cssText=`left:${x}px;top:${y}px`;d.innerHTML=`<div class="pap sh" style="transform:rotate(${rot}deg)"><img src="a/p_${p}.png"></div>`;world.append(d);cells[k]=d;d.cx=x;d.cy=y;return d}
+function put(c,html,x,y,o={}){const d=document.createElement('div');d.className='i '+(o.c||'');d.style.cssText=`left:${x}px;top:${y}px;${o.w?`width:${o.w}px;`:''}${o.s||''}`;d.innerHTML=html;cells[c].append(d);gsap.set(d,{xPercent:-50,yPercent:-50,rotation:o.r||0});return d}
+const im=(c,n,x,y,w,o={})=>put(c,`<img src="a/${n}.png">`,x,y,{w,...o,c:'sh '+(o.c||'')});
+cell(1,0,0,'night',-1);cell(2,1650,220,'teal',1.2);cell(3,1750,2150,'cream',-1.3);cell(4,50,2350,'gold',1);cell(5,-1650,2100,'cream',-1);cell(6,-1800,230,'teal',1.4);cell(7,-1700,-1750,'night',-.8);
+const tl=gsap.timeline({paused:true});
+const IN=(e,t,o={})=>{tl.fromTo(e,{opacity:0},{opacity:1,duration:.04},t);tl.fromTo(e,{scale:o.s??1.5,rotation:(o.r??0)+(o.dr??8)},{scale:1,rotation:o.r??0,duration:o.d??.34,ease:o.e||'back.out(1.7)'},t);if(o.q!==0)cue(t+.1,o.q||'thud',o.v??.6)};
+const SL=(e,t,x,y,o={})=>{tl.fromTo(e,{opacity:0},{opacity:1,duration:.04},t);tl.fromTo(e,{x,y},{x:0,y:0,duration:o.d??.55,ease:o.e||'power3.out'},t);cue(t,'whoosh',o.v??.4)};
+// 1 computer
+const mon=im(1,'monitor',0,-130,1010);const sc=document.createElement('div');sc.style.cssText='position:absolute;left:9%;top:9.9%;width:81.9%;height:62.9%;color:#8ff0c0;padding:34px 40px';sc.innerHTML=`<div style="font-weight:700;font-size:34px;color:#d6efe4;display:flex;justify-content:space-between"><span>Supplyco portal</span><span>14 mills</span></div><div id="n1" class="big num" style="font-size:184px;margin-top:66px;color:#b8ffd9">1,24,587</div><div style="font-weight:700;font-size:54px;margin-top:22px;color:#d6efe4">tonnes of paddy</div><div id="tk" style="display:flex;gap:11px;margin-top:38px">${'<b style="width:42px;height:42px;background:#35a873;border-radius:7px;display:block"><svg viewBox="0 0 42 42"><path d="M10 22L18 30L32 13" stroke="#0f2f2c" stroke-width="6" fill="none"/></svg></b>'.repeat(14)}</div>`;mon.append(sc);
+const t1=put(1,'On the computer',-170,-590,{c:'tag gold',r:-3,s:'font-size:66px'});
+tl.from('#tk b',{scale:0,duration:.25,stagger:.1,ease:'back.out(2)'},wd('01',/fourteen/)-.05);for(let i=0;i<14;i++)cue(wd('01',/fourteen/)+i*.1,'tick',.35);
+// 2 warehouse
+const SK=[];{const hit=new Set();let s=99;const R=()=>(s=(s*16807)%2147483647)/2147483647;const idx=[...Array(100).keys()].map(i=>[R()*.8+(1-Math.floor(i/10)/10)*.35,i]).sort((a,b)=>b[0]-a[0]);idx.slice(0,48).forEach(a=>hit.add(a[1]));
+for(let r=0;r<10;r++)for(let k=0;k<10;k++){const x=-490+k*94+(r%2?10:-4),y=-395+r*71;const g=document.createElement('div');g.className='gh';g.style.cssText=`left:${x+21}px;top:${y+24}px`;cells[2].append(g);const d=document.createElement('div');d.className='sk';d.style.cssText=`left:${x}px;top:${y}px`;d.innerHTML='<img src="a/sack.png">';cells[2].append(d);SK.push({d,g,miss:hit.has(r*10+k),r,k})}}
+const t2=put(2,'1 sack = 1% of the portal’s stock',0,-490,{c:'tag',r:1,s:'font-size:44px'});
+const lightEl=document.createElement('div');lightEl.style.cssText='left:-545px;top:-760px;width:1090px;height:1580px;background:radial-gradient(circle 300px at var(--x) var(--y),transparent 0 62%,#06121fd9 100%)';cells[2].append(lightEl);
+const tor=im(2,'torch',330,400,300);const clp=im(2,'clip',-300,300,330,{r:-8});
+const pct=put(2,'<div class="big" style="font-size:250px">48%</div><div style="font-weight:900;font-size:80px;letter-spacing:-.02em">not there</div>',0,20,{c:'red',r:-4,s:'padding:34px 46px 30px;text-align:center;box-shadow:14px 18px 0 #0006'});
+const c2=V['02'].t0-.5,tH=wd('03',/half/);
+tl.fromTo(lightEl,{opacity:1},{opacity:0,duration:.3},tH-.1);SL(tor,c2+.3,300,500);SL(clp,wd('02',/counted/)-.5,-500,300);
+tl.to(tor,{opacity:0,y:400,duration:.3},tH-.2);tl.to(clp,{opacity:0,y:500,duration:.3},tH-.2);
+SK.filter(s=>s.miss).sort((a,b)=>a.r-b.r||a.k-b.k).forEach((s,i)=>{const t=tH+.02+i*.019;tl.to(s.d,{y:900+s.r*10,x:(i%7-3)*40,rotation:(i%2?1:-1)*(40+i%5*20),duration:.75,ease:'power2.in'},t);tl.to(s.d,{opacity:0,duration:.05},t+.72)});
+cue(tH,'rumble',1);IN(pct,V['03'].t1+.05,{r:-4,v:1,q:'boom'});
+// 3 figure
+put(3,'Audit of 14 mills · June, August, September 2025',0,-520,{c:'tag ink',r:-1,s:'font-size:37px'});
+const n3=put(3,'<span id="n3" class="num">59,405</span>',0,-290,{c:'big',s:'font-size:292px'});
+const hl=document.createElement('div');hl.style.cssText='left:-330px;top:-125px;width:660px;height:118px;background:#ffd23f;transform-origin:0 50%';cells[3].append(hl);
+const l3=put(3,'tonnes short',0,-68,{c:'big',s:'font-size:112px'});
+const r3=put(3,'₹168.23 crore',0,210,{c:'big red',r:-3,s:'font-size:140px;padding:30px 40px 34px;box-shadow:12px 16px 0 #0005'});
+const cs=[];for(let s=0;s<5;s++)for(let k=0;k<[4,6,5,7,4][s];k++){const e=im(3,'coin',-400+s*200,455-k*26,190,{c:''});cs.push(e)}
+const t3=V['04'].t0;IN(n3,t3-.1,{dr:0,s:1.3});tl.fromTo(hl,{scaleX:0},{scaleX:1,duration:.4,ease:'power2.inOut'},wd('04',/tonnes/));cue(wd('04',/tonnes/),'marker',.7);tl.fromTo(l3,{opacity:0},{opacity:1,duration:.1},wd('04',/tonnes/)-.05);
+IN(r3,wd('04',/Worth/)+.05,{r:-3,v:.9});cs.forEach((e,i)=>{const t=wd('04',/one/)+i*.045;tl.fromTo(e,{opacity:0,y:-700},{opacity:1,y:0,duration:.32,ease:'power2.in'},t);if(i%2==0)cue(t+.3,'coin',.4)});
+// 4 mills
+const ml=[];const redSet=[1,3,6,8,9,12];for(let i=0;i<14;i++){const r=Math.floor(i/4),k=i%4,x=(r==3?-130:-390)+k*260,y=-330+r*235;const a=im(4,'mill',x,y,240),b=im(4,'millr',x,y,240);ml.push({a,b,red:redSet.includes(i),i,x,y})}
+const h4=put(4,'6 of 14 mills',0,-560,{c:'tag red',r:-2,s:'font-size:84px;font-weight:900'});
+const s4=put(4,'short by more than half',0,-466,{c:'tag',r:1,s:'font-size:48px'});
+const t4=V['05'].t0;ml.forEach((m,i)=>{IN(m.a,t4-.55+i*.035,{q:0,dr:i%2?14:-14});tl.set(m.b,{opacity:0},0)});let q=0;ml.filter(m=>m.red).forEach(m=>{const t=t4+.1+q++*.13;tl.set(m.b,{opacity:1},t);tl.fromTo(m.b,{scale:1.45},{scale:1.08,duration:.28,ease:'back.out(2)'},t);cue(t,'thud',.5)});
+IN(h4,t4+.05,{r:-2,q:0});IN(s4,wd('05',/more/),{r:1,v:.4});
+const tO=wd('05',/One/);ml.forEach(m=>{tl.to([m.a,m.b],{opacity:m.red||0?'-=0':'-=0',duration:.01},0)});
+const veil=document.createElement('div');veil.style.cssText='left:-545px;top:-750px;width:1090px;height:1560px;background:#1b1712e8';cells[4].append(veil);tl.fromTo(veil,{opacity:0},{opacity:1,duration:.25},tO-.12);
+const one=im(4,'millr',-190,-120,560);const gz=document.createElement('div');gz.style.cssText='left:190px;top:-400px;width:210px;height:590px;border:9px solid #fbf6e8;background:repeating-linear-gradient(45deg,#d8402f 0 12px,#a92c20 12px 24px)';gz.innerHTML='<div style="position:absolute;left:0;right:0;bottom:0;height:16%;background:#f0b93f"></div><div id="gzc" style="position:absolute;left:0;right:0;top:0;height:84%;background:#f0b93f;transform-origin:50% 100%"></div>';cells[4].append(gz);
+const p4=put(4,'84% short',0,355,{c:'big',s:'font-size:190px;color:#fbf6e8'});const k4=put(4,'in one mill',0,-540,{c:'tag',r:-2,s:'font-size:62px'});
+IN(one,tO-.05,{s:.4,r:-3});tl.fromTo([gz,k4],{opacity:0},{opacity:1,duration:.12},tO+.1);tl.fromTo('#gzc',{scaleY:1},{scaleY:0,duration:.8,ease:'power2.inOut'},tO+.3);cue(tO+.3,'drain',.7);IN(p4,wd('05',/eighty/)+.1,{dr:0,v:.9});
+// 5 chain
+const kl=put(5,`<svg viewBox="128 560 62 100" width="290" height="468"><path d="__KL__" fill="#2f6b4f" stroke="#1b1712" stroke-width=".8"/></svg>`,375,-350,{c:'sh'});const klT=put(5,'Kerala',390,-590,{c:'tag ink',r:4,s:'font-size:44px'});
+const fld=im(5,'field',-135,-350,760,{r:-3});const road=document.createElement('div');road.style.cssText='left:-520px;top:128px;width:1040px;height:16px;background:repeating-linear-gradient(90deg,#1b1712 0 46px,transparent 46px 80px)';cells[5].append(road);
+const mi5=im(5,'mill',-300,350,390,{r:-2});const sh5=im(5,'shop',225,345,540,{r:2});const lo=im(5,'lorry',0,45,400);
+const t5=V['06'].t0;IN(fld,t5-.3,{r:-3,s:1.2,v:.5});IN(kl,wd('06',/state/)-.1,{v:.4});IN(klT,wd('06',/state/)+.1,{r:4,q:0});
+tl.fromTo(lo,{x:-900},{x:-230,duration:1.1,ease:'power2.out'},wd('06',/buys/));tl.to(lo,{x:900,duration:1.5,ease:'power2.in'},wd('06',/becomes/));cue(wd('06',/buys/),'lorry',.8);cue(wd('06',/becomes/),'lorry',.8);tl.fromTo(road,{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)',duration:.7},t5+.1);
+IN(mi5,wd('06',/farmers/)+.1,{r:-2});IN(sh5,wd('06',/rice/)-.1,{r:2,v:.8});
+// 6 fairness
+const th=put(6,'<div style="font-size:40px;font-weight:700;margin-bottom:8px">The audit does not call it</div><div class="big" id="w6" style="font-size:170px;position:relative">theft<svg style="position:absolute;left:-20px;top:10px" width="440" height="150"><path id="x6" d="M0 100C120 60 300 90 430 40" stroke="#d8402f" stroke-width="22" fill="none" stroke-linecap="round" pathLength="1" stroke-dasharray="1" /></svg></div>',-150,-480,{c:'tag',r:-2,s:'padding:30px 46px 40px'});
+const sh=put(6,'a shortage',150,-300,{c:'big gold',r:3,s:'font-size:136px;padding:18px 34px 30px;box-shadow:10px 12px 0 #0005'});
+const yT=put(6,'Rice expected from 100 kg of paddy',0,-130,{c:'tag ink',s:'font-size:45px'});
+const bar=(x,v,c,l,v2)=>{const b=document.createElement('div');b.style.cssText=`left:${x}px;top:-50px;width:330px;height:500px;border:8px solid #1b1712;background:#fbf6e8;box-shadow:12px 14px 0 #0005`;b.innerHTML=`<div class="fl" style="position:absolute;left:0;right:0;bottom:0;height:${v}%;background:${c};transform-origin:50% 100%;background-image:radial-gradient(ellipse 4px 9px,#1b171233 60%,transparent);background-size:22px 26px"></div><div style="position:absolute;left:0;right:0;top:20px;text-align:center;font-weight:800;font-size:42px">${l}</div><div class="big" style="position:absolute;left:0;right:0;bottom:90px;text-align:center;font-size:86px">${v2}</div>`;cells[6].append(b);return b};
+const b1=bar(-410,68,'#f0b93f','Official','68 kg'),b2=bar(80,64.5,'#8fc2a4','Millers: about','64.5 kg');
+const t6=V['07'].t0;IN(th,t6-.25,{r:-2,v:.5});tl.fromTo('#x6',{strokeDashoffset:1},{strokeDashoffset:0,duration:.28},wd('07',/theft/)+.25);cue(wd('07',/theft/)+.25,'marker',.9);IN(sh,V['07'].w[6].t1+.12,{r:3});tl.fromTo([th,sh],{x:i=>i?0:130,y:i=>i?330:230},{x:0,y:0,duration:.45,ease:'power2.inOut'},wd('07',/Millers/)-.3);const tM=wd('07',/Millers/);IN(yT,tM-.05,{dr:0,q:0});[b1,b2].forEach((b,i)=>{SL(b,tM+.1+i*.25,0,700);tl.fromTo(b.querySelector('.fl'),{scaleY:0},{scaleY:1,duration:.7,ease:'power2.out'},tM+.5+i*.25);cue(tM+.5+i*.25,'pour',.6)});
+// 7 cover
+const h7=put(7,'10 mills',0,-575,{c:'tag gold',r:-2,s:'font-size:70px;font-weight:900'});
+const st=(x,n)=>{const a=[];for(let k=0;k<n;k++)a.push(im(7,'coin',x+((k*7)%5-2)*2,365-k*15.5,300,{c:'nosh',s:'filter:none;'}));return a};
+const A7=st(-240,46),B7=st(240,21);const la=put(7,'<div style="font-size:40px">Shortage</div><div class="big" style="font-size:78px">₹146.13 cr</div>',-240,-440,{c:'tag red',r:-2,s:'text-align:center'}),lb=put(7,'<div style="font-size:40px">Security held</div><div class="big" style="font-size:78px">₹67.02 cr</div>',240,475,{c:'tag',r:2,s:'text-align:center'});
+const gap=document.createElement('div');gap.style.cssText='left:90px;top:-345px;width:300px;height:385px;border:8px dashed #ff6a55;background:repeating-linear-gradient(45deg,#d8402f66 0 14px,transparent 14px 28px)';cells[7].append(gap);
+const gl=put(7,'<div class="big" style="font-size:92px">₹79.11 cr</div><div style="font-size:42px;margin-top:8px">not covered</div>',240,-155,{c:'tag red',r:-3,s:'text-align:center'});
+const who=put(7,'Who pays?',150,-425,{c:'big gold',r:4,s:'font-size:118px;padding:18px 30px 28px;box-shadow:12px 14px 0 #0008'});
+const t7=V['08'].t0;IN(h7,t7-.1,{r:-2});const tS=wd('08',/money/);A7.forEach((e,i)=>{const t=t7+.15+i*.032;tl.fromTo(e,{opacity:0,y:-500},{opacity:1,y:0,duration:.22,ease:'power1.in'},t);if(i%5==0)cue(t+.2,'coin',.4)});IN(la,t7+1.55,{r:-2,v:.5});B7.forEach((e,i)=>{const t=tS+i*.04;tl.fromTo(e,{opacity:0,y:-500},{opacity:1,y:0,duration:.22,ease:'power1.in'},t);if(i%4==0)cue(t+.2,'coin',.4)});IN(lb,wd('08',/security/)+.2,{r:2,v:.5});
+const tG=wd('08',/less/);tl.fromTo(gap,{opacity:0,clipPath:'inset(100% 0 0 0)'},{opacity:1,clipPath:'inset(0% 0 0 0)',duration:.45},tG);cue(tG,'whoosh',.6);IN(gl,wd('08',/half/),{r:-3,v:.9});tl.to([h7,la,lb],{opacity:0,duration:.25},V['09'].t0);IN(who,wd('09',/who/),{r:4,v:1,q:'boom'});
+// 9 close
+const cl=put(1,'<div style="font-size:46px;font-weight:800">On the mill floor</div><div class="big" style="font-size:138px;margin-top:10px">59,405</div><div style="font-size:54px;font-weight:800;margin-top:8px">tonnes less</div>',110,330,{c:'tag red',r:-4,s:'padding:30px 44px;text-align:center'});
+const tor2=im(1,'torch',-330,390,260);const tC=V['10'].t0;IN(cl,wd('10',/Someone/)+.1,{r:-4,v:1,q:'boom'});SL(tor2,wd('10',/Someone/)-.2,-400,400);
+const tE=V['10'].t1+.55;tl.set('#end',{visibility:'visible'},tE);tl.fromTo('#end',{clipPath:'circle(0% at 50% 42%)'},{clipPath:'circle(120% at 50% 42%)',duration:.5,ease:'power2.in'},tE);cue(tE,'whoosh',.8);tl.set(['#cap','#top','#brand','#src'],{opacity:0},tE+.3);cue(tE+.45,'end',1);
+// strings between cells
+const P=[[0,0],[1650,220],[1750,2150],[50,2350],[-1650,2100],[-1800,230],[-1700,-1750],[0,0]];$('#str').innerHTML=P.slice(1).map((p,i)=>`<path class="sg" d="M${P[i][0]} ${P[i][1]}L${p[0]} ${p[1]}" stroke="#c0271a" stroke-width="12" fill="none"/>`).join('');
+// camera: [move start, x, y, scale at arrival, scale at leave, rot]
+const mv=.85,K=[[-9,0,-130,1.13,.98,0],[V['02'].t0-.55,1650,160,1.0,1.06,0],[V['04'].t0-.6,1750,2090,.98,1.06,-1],[V['05'].t0-.62,50,2290,.98,1.05,1],[V['06'].t0-.6,-1650,2060,.98,1.05,-.6],[V['07'].t0-.6,-1800,200,.98,1.06,.8],[V['08'].t0-.65,-1700,-1790,.97,1.03,-.6],[V['09'].t0-.05,-1590,-1930,1.14,1.24,1.2],[V['10'].t0-.6,0,-60,1.0,1.1,0]];
+K.slice(1).forEach((k,i)=>{if(i!=6)cue(k[0]+.05,'swish',.8)});
+const io=u=>u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+function cam(t){let i=0;while(i<K.length-1&&t>=K[i+1][0])i++;const k=K[i],n=K[i+1],a=i?k[0]+mv:0,b=n?n[0]:DUR,h=Math.min(1,Math.max(0,(t-a)/(b-a)));let x=k[1],y=k[2],s=k[3]+(k[4]-k[3])*h,r=k[5]*(1-.8*h);if(i&&t<k[0]+mv){const u=io((t-k[0])/mv),p=K[i-1],dist=Math.hypot(k[1]-p[1],k[2]-p[2]);x=p[1]+(x-p[1])*u;y=p[2]+(y-p[2])*u;s=(p[4]+(k[3]-p[4])*u)*(1-(dist>500?.34:0)*Math.sin(Math.PI*u));r=p[5]*.2+(k[5]-p[5]*.2)*u+Math.sin(Math.PI*u)*(dist>500?(i%2?-5:5):0)}return[x,y,s,r]}
+const fmt=n=>{const s=String(Math.round(n));return s.length>5?s.slice(0,-5)+','+s.slice(-5,-3)+','+s.slice(-3):s.length>3?s.slice(0,-3)+','+s.slice(-3):s};
+// captions: chunks of up to 4 words, broken at punctuation
+const CH=[];for(const k of Object.keys(V)){let c=[];V[k].w.forEach((w,i,a)=>{c.push(w);if(c.length>=4&&a.length-i-1!==1||/[.,?]$/.test(w.w)||i==a.length-1){CH.push(c);c=[]}})}
+CH.forEach((c,i)=>{c.a=c[0].t0-.06;c.b=CH[i+1]&&CH[i+1][0].t0-c[c.length-1].t1<.5?CH[i+1][0].t0-.06:c[c.length-1].t1+.25});
+let last='';const cap=$('#cap'),n1=$('#n1');
+const jit=[mon,tor,clp,fld,mi5,sh5,lo,one,kl].map(d=>d.firstElementChild);
+function draw(t){const[x,y,s,r]=cam(t);world.style.transform=`translate(540px,800px) rotate(${r}deg) scale(${s}) translate(${-x}px,${-y}px)`;
+ 
+ const c=CH.find(c=>t>=c.a&&t<c.b),h=c?c.map(w=>`<span class="${t>=w.t0-.03&&t<w.t1+.06?'on':''}">${w.w}</span>`).join(''):'';if(h!==last){cap.innerHTML=h;last=h}
+ const st=Math.floor(t*8);jit.forEach((d,i)=>{if(d)d.style.transform=`rotate(${(((st*7+i*13)%5)-2)*.22}deg)`});
+ const q=(t-c2)*1.6;lightEl.style.setProperty('--x',545+Math.sin(q*1.5)*300+'px');lightEl.style.setProperty('--y',720+Math.cos(q*1.1)*210+'px')}
+const pr={t:0};tl.to(pr,{t:DUR,duration:DUR,ease:'none',onUpdate:()=>draw(pr.t)},0);draw(0);window.CUES=CUES;
+window.__timelines=window.__timelines||{};window.__timelines.root=tl;
+</script></body></html>
