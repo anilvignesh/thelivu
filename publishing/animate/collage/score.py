@@ -47,14 +47,14 @@ for i in range(16):
 # the other side: plucked, spare
 drive(t0('07')+.1,t0('075')-.2,0,84,0);drive(t0('075')-.1,t0('08')-.3,1,92,1)
 # the money: builds until the gap opens
-g=word('08','less');drive(t0('08')-.15,g,2,104,0);slam(g+.4,100);chord(vln,g+.42,t0('09')-g-.9,[38,50,57,62],72);drive(g+.55,t0('09')-.35,2,104,2)
+g=word('08','over');drive(t0('08')-.15,g,2,104,0);slam(g+.4,100);chord(vln,g+.42,t0('09')-g-.9,[38,50,57,62],72);drive(g+.55,t0('09')-.35,2,104,2)
 # the question: single notes, a hole, two blows
 for dt,p in((0,62),(.7,65)):nt(pno,t0('09')-.05+dt,1.8,p,50)
 w=word('09','who');slam(w+.03,92);slam(word('09','pays')+.03,98);chord(slo,w+.5,t0('10')-w,[38,50,57],46)
 # close: the opening motif, resolved
 a=t0('10')-.1
 for dt,p in((0,74),(.9,69),(1.6,65)):nt(pno,a+dt,2,p,54)
-w=word('10','someone');chord(slo,w-.1,END-w+.3,[38,50,57,62],58)
+w=word('10','then');chord(slo,w-.1,END-w+.3,[38,50,57,62],58)
 for dt,p in((0,57),(.5,62),(1,65),(1.5,69)):nt(pno,w+dt,2,p,56)
 chord(pno,END,4,[26,38,50,57,62,66],86);chord(slo,END,2,[38,50,57,62,66],60);nt(htk,END,2,36,80)
 # a soft drum where the picture lands and no big hit is already there
